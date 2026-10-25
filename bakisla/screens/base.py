@@ -1,0 +1,84 @@
+"""Tüm ekranların ortak temel sınıfları."""
+
+from typing import TYPE_CHECKING, List, Optional, Tuple
+
+import pygame
+
+from ui import theme
+from ui.widgets import GazeButton, draw_text_center
+
+if TYPE_CHECKING:
+    from app import App
+
+Point = Tuple[float, float]
+
+
+class Screen:
+    """Bir ekranın uyması gereken arayüz. Her ekran bu sınıftan türetilir."""
+
+    # Bu ekran bakış (veya fare modu) olmadan kullanılamıyorsa True.
+    requires_gaze = True
+    # Bakış imleci bu ekranda gösterilsin mi?
+    show_cursor = True
+
+    def __init__(self, app: "App") -> None:
+        """Uygulama nesnesini saklar ve boş buton listesi oluşturur."""
+        self.app = app
+        self.buttons: List[GazeButton] = []
+
+    def on_enter(self, **kwargs) -> None:
+        """Ekran açıldığında çağrılır. Butonlar, bakış çekilene kadar kilitlenir."""
+        for button in self.buttons:
+            button.timer.disarm()
+
+    def handle_event(self, event: pygame.event.Event) -> None:
+        """Genel kısayollar dışındaki klavye/fare olaylarını işler."""
+
+    def update(self, dt: float, gaze: Optional[Point]) -> None:
+        """Her karede çağrılır. gaze None ise yüz yok demektir, seçim yapılmamalı."""
+
+    def draw(self, surface: pygame.Surface) -> None:
+        """Ekranı çizer."""
+
+    def max_progress(self) -> float:
+        """Ekrandaki butonların en yüksek seçim ilerlemesi (imleç halkası için)."""
+        return max((b.progress for b in self.buttons if b.visible), default=0.0)
+
+
+class ModeScreen(Screen):
+    """Modların ortak tabanı: sol üstte 'Menü' butonu ve üst başlık içerir."""
+
+    title = ""
+
+    def __init__(self, app: "App") -> None:
+        """Menü butonunu sol üst köşeye yerleştirir."""
+        super().__init__(app)
+        fonts = app.fonts
+        self.menu_button = GazeButton(
+            pygame.Rect(fonts.px(24), fonts.px(24), fonts.px(190), fonts.px(90)),
+            "Menü",
+            dwell_seconds=app.settings.menu_dwell_seconds,
+        )
+        self.buttons.append(self.menu_button)
+
+    def update(self, dt: float, gaze: Optional[Point]) -> None:
+        """Menü butonunu kontrol eder, sonra moda özel güncellemeyi çağırır."""
+        if self.menu_button.update(gaze, dt, self.app.settings.dwell_seconds):
+            self.app.go_to("menu")
+            return
+        self.update_mode(dt, gaze)
+
+    def draw(self, surface: pygame.Surface) -> None:
+        """Zemini, başlığı ve menü butonunu çizer, sonra moda özel çizimi yapar."""
+        surface.fill(theme.BACKGROUND)
+        fonts = self.app.fonts
+        draw_text_center(surface, self.title, fonts.heading, theme.INK,
+                         (surface.get_width() // 2, self.menu_button.rect.centery))
+        self.draw_mode(surface)
+        self.menu_button.draw(surface, fonts)
+
+    def update_mode(self, dt: float, gaze: Optional[Point]) -> None:
+        """Alt sınıflar moda özel mantığı burada yazar."""
+
+    def draw_mode(self, surface: pygame.Surface) -> None:
+        """Alt sınıflar moda özel çizimi burada yapar."""
