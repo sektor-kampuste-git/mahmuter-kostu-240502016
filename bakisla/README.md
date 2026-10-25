@@ -1,0 +1,167 @@
+# Bakışla
+
+Normal bir laptop kamerasıyla ekranda nereye baktığınızı tahmin eden ve
+ellerinizi kullanamadığınız anlarda sadece bakarak işlem yapmanızı sağlayan
+bir masaüstü uygulaması. Her şey bilgisayarda çalışır; internet, bulut servisi
+veya ücretli bir API kullanılmaz.
+
+Kullanım senaryoları:
+
+| Mod | Kimin için | Durum |
+|---|---|---|
+| Tarif Asistanı | Yemek yaparken elleri hamurlu/ıslak olanlar | Sıradaki aşama |
+| Nota Çevirici | Enstrüman çalarken sayfa çeviremeyen müzisyenler | Planlandı |
+| Okuma Asistanı | Ders metninde zorlandığı yeri fark ettirmek isteyen öğrenciler | Planlandı |
+
+## Geliştirme aşamaları
+
+- [x] **Aşama 1:** Ortak altyapı (kamera, iris takibi, 9 noktalı kalibrasyon, yumuşatma, bakarak seçim) ve ana menü
+- [ ] **Aşama 2:** Tarif Asistanı
+- [ ] **Aşama 3:** Nota Sayfası Çevirici
+- [ ] **Aşama 4:** Okuma Asistanı
+
+## Klasör yapısı
+
+```
+bakisla/
+├── main.py               Giriş noktası: ayarları yükler, uygulamayı başlatır
+├── app.py                Ana döngü, ekran geçişleri, klavye kısayolları
+├── config.py             Ayarlar (.env / ortam değişkenleri)
+├── requirements.txt
+├── .env.example          Örnek ayar dosyası
+├── core/                 Arayüzden bağımsız mantık
+│   ├── camera.py         Webcam açma / kare okuma (OpenCV)
+│   ├── eye_tracker.py    MediaPipe ile yüz noktaları ve iris konumu (ayrı thread)
+│   ├── gaze_mapper.py    İris konumu -> ekran koordinatı (polinom regresyon)
+│   ├── gaze_tracker.py   Bakış takibi: eşleme + yumuşatma + yüz kaybı kontrolü
+│   ├── smoothing.py      Titreme azaltma (medyan + üstel ortalama)
+│   └── dwell.py          Bakarak seçim zamanlayıcısı
+├── ui/                   Çizimle ilgili parçalar
+│   ├── theme.py          Renkler ve yazı tipleri
+│   └── widgets.py        Bakarak seçilen buton, ilerleme halkası, imleç, uyarı
+├── screens/              Her ekran ayrı dosyada
+│   ├── base.py           Ortak Screen ve ModeScreen ("Menü" butonu) sınıfları
+│   ├── intro.py          Açılış: kamera önizlemesi ve talimatlar
+│   ├── calibration.py    9 noktalı kalibrasyon
+│   ├── menu.py           Ana menü
+│   └── placeholder.py    Henüz yazılmamış modlar için geçici ekran
+├── models/
+│   └── face_landmarker.task   MediaPipe'ın hazır yüz/iris modeli
+└── docs/
+    └── kod-aciklamasi.md      Her bölümün sunum için açıklaması
+```
+
+## Kurulum (Windows)
+
+1. **Python'u kurun.** [python.org](https://www.python.org/downloads/windows/) adresinden
+   Python 3.12'yi indirin. Kurulumun ilk ekranında **"Add python.exe to PATH"** kutusunu işaretleyin.
+   (MediaPipe henüz her yeni Python sürümünü desteklemeyebiliyor; 3.10, 3.11 veya 3.12 kullanın.)
+2. **Projeyi indirin.** GitHub'da `Code > Download ZIP` ile indirip bir klasöre çıkarın
+   ya da `git clone` kullanın.
+3. **Komut satırını açın.** `bakisla` klasörüne girin, adres çubuğuna `powershell` yazıp Enter'a basın.
+4. **Sanal ortam oluşturun:**
+   ```powershell
+   py -3.12 -m venv .venv
+   ```
+5. **Kütüphaneleri kurun** (ilk seferde birkaç dakika sürebilir):
+   ```powershell
+   .venv\Scripts\python -m pip install -r requirements.txt
+   ```
+6. **Çalıştırın:**
+   ```powershell
+   .venv\Scripts\python main.py
+   ```
+
+Uygulama tam ekran açılır. Pencerede çalıştırmak isterseniz `.env.example` dosyasını
+`.env` adıyla kopyalayıp `BAKISLA_FULLSCREEN=0` yapın.
+
+Yüz modeli (`models/face_landmarker.task`) repoda hazır geldiği için kurulumdan sonra
+internet bağlantısı gerekmez.
+
+## Kullanım
+
+1. Açılışta kamera görüntünüz ve göz noktalarınız görünür. Yüzünüz 3 saniye
+   boyunca algılanınca kalibrasyon kendiliğinden başlar (beklemek istemezseniz Boşluk).
+2. Ekranda sırayla 9 nokta çıkar. Başınızı oynatmadan her noktaya bakın.
+3. Kalibrasyon bitince ana menü açılır. Yeşil daire baktığınız yeri gösterir.
+   Bir kutuya bakmaya devam ettikçe halka dolar, dolunca seçim yapılır.
+4. Modlarda sol üstteki **Menü** butonuna 2 saniye bakarak ana menüye dönersiniz.
+
+| Tuş | İşlev |
+|---|---|
+| `C` | Yeniden kalibre et |
+| `M` | Ana menüye dön |
+| `Q` / `Esc` | Çıkış |
+| `+` / `-` | Seçim süresini 0.25 sn artır / azalt |
+| `T` | Fare modu: bakış yerine fare imleci kullanılır (kamerasız test için) |
+| `Boşluk` | Açılış ekranında kalibrasyonu hemen başlat |
+
+Yüz kameradan çıkarsa ekranın üstünde uyarı belirir ve yüz geri gelene kadar
+hiçbir seçim yapılmaz.
+
+## Ayarlar
+
+Ayarlar ortam değişkenlerinden okunur. En kolay yol `.env.example` dosyasını
+`.env` olarak kopyalayıp düzenlemektir. `.env` dosyası `.gitignore` içinde olduğu için repoya gitmez.
+
+| Değişken | Varsayılan | Açıklama |
+|---|---|---|
+| `BAKISLA_CAMERA_INDEX` | `0` | Kamera numarası |
+| `BAKISLA_DWELL_SECONDS` | `1.5` | Bakarak seçim süresi (sn) |
+| `BAKISLA_MENU_DWELL_SECONDS` | `2.0` | "Menü" butonu için süre (sn) |
+| `BAKISLA_SMOOTHING` | `0.25` | Yumuşatma katsayısı; küçük değer daha sakin imleç |
+| `BAKISLA_FULLSCREEN` | `1` | `0` yapılırsa pencere modunda açılır |
+
+Hatalı bir değer girilirse program çökmez; konsola uyarı yazıp varsayılanı kullanır.
+
+## Nasıl çalışıyor? (kısaca)
+
+```
+Kamera karesi ──> MediaPipe FaceLandmarker ──> 478 yüz noktası
+                                                  │
+                     göz köşeleri + iris merkezi ─┘
+                                                  │
+                  irisin göz içindeki göreli konumu (x, y)
+                                                  │
+              kalibrasyonla öğrenilen 2. derece polinom
+                                                  │
+                        ekran koordinatı ──> yumuşatma ──> bakış noktası
+                                                                │
+                                         butonda bekleme süresi doldu mu? ──> seçim
+```
+
+Ayrıntılı anlatım: [docs/kod-aciklamasi.md](docs/kod-aciklamasi.md)
+
+## Doğruluğu artırmak için ipuçları
+
+- **Işık:** Işık kaynağı önünüzde olsun. Arkanızda pencere varsa yüzünüz karanlık
+  kalır ve iris zor bulunur. Gece masa lambasını ekranın arkasına değil yanına/önüne koyun.
+- **Mesafe:** Ekrandan 50-70 cm uzakta oturun. Çok yakında kafa hareketi büyük hata yaratır,
+  çok uzakta gözler kamerada birkaç piksele düşer.
+- **Kamera hizası:** Kamera gözünüze yakın yükseklikte olsun. Laptop'u kitap gibi bir şeyle
+  biraz yükseltmek dikey doğruluğu belirgin şekilde artırır.
+- **Baş sabit:** Kalibrasyondan sonra başınızı mümkün olduğunca aynı yerde tutun. Oturuş
+  pozisyonunuz değiştiyse `C` ile yeniden kalibre edin (10 saniye sürer).
+- **Gözlük:** Gözlükteki ışık yansıması irisi kapatabilir. Ekranın parlaklığını biraz kısmak
+  veya başı hafifçe aşağı eğmek yansımayı azaltır. Gerekirse gözlüksüz kalibre edip gözlüksüz kullanın;
+  kalibrasyon ve kullanım aynı koşulda olmalı.
+- **Kalibrasyon:** Noktaya gerçekten odaklanın, nokta küçülürken gözünüzü kırpmamaya çalışın.
+  Sonuç ekranında kalite "zayıf" çıkarsa tekrar deneyin.
+- **Seçim süresi:** Yanlışlıkla seçim oluyorsa `+` ile süreyi uzatın, çok yavaş geliyorsa `-` ile kısaltın.
+
+## Bilinen sınırlamalar
+
+- Webcam ile göz takibi özel cihazlar kadar hassas değildir; tipik sapma birkaç santimetredir.
+  Bu yüzden arayüzde büyük butonlar ve ekran kenarları kullanılır.
+- Yatay doğruluk dikeyden daha iyidir; göz kapakları dikey iris hareketini kısmen kapatır.
+- Büyük kafa hareketlerinde kalibrasyon bozulur.
+
+## Kullanılan açık kaynak kütüphaneler
+
+- [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0): FaceLandmarker modeli ve Tasks API
+- [OpenCV](https://opencv.org/) (Apache 2.0): kamera ve görüntü işleme
+- [NumPy](https://numpy.org/) (BSD): regresyon ve hesaplamalar
+- [Pygame](https://www.pygame.org/) (LGPL): tam ekran arayüz
+
+`models/face_landmarker.task` dosyası Google'ın MediaPipe modelidir ve
+Apache 2.0 lisansıyla dağıtılır; değiştirilmeden kullanılmıştır.

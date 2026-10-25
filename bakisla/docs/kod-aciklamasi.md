@@ -1,0 +1,148 @@
+# Kodun açıklaması (Aşama 1: altyapı ve ana menü)
+
+Bu belge her dosyanın ne yaptığını sunumda anlatılabilecek şekilde özetler.
+Dosyalar üç gruba ayrılmıştır:
+
+- `core/`: arayüzden bağımsız mantık (kamera, göz, hesaplama). Pygame kullanmaz.
+- `ui/`: çizimle ilgili tekrar kullanılan parçalar.
+- `screens/`: her ekran ayrı bir sınıf ve ayrı bir dosya.
+
+Bu ayrım sayesinde örneğin kalibrasyon matematiği arayüze dokunmadan değiştirilebilir,
+yeni bir mod eklemek için sadece `screens/` altına yeni bir dosya yazmak yeterli olur.
+
+---
+
+## 1. Ayarlar: `config.py`
+
+- Program açılınca `.env` dosyası (varsa) okunur, değerler ortam değişkeni olarak yüklenir.
+- `load_settings()` her ayarı okur, sayıya çevirir ve izin verilen aralığa sınırlar.
+  Örneğin seçim süresine `10` yazılırsa 4.0'a çekilir; `abc` yazılırsa varsayılan kullanılır.
+- Ayarlar kodun içine gömülmediği için kodu değiştirmeden farklı bilgisayarlara uyarlanabilir.
+
+## 2. Kamera: `core/camera.py`
+
+- `Camera.open()` Windows'ta önce DirectShow ile açmayı dener (daha hızlı açılıyor),
+  olmazsa OpenCV'nin varsayılan yöntemini dener.
+- Kamera başka bir uygulama tarafından kullanılıyorsa `False` döner, program çökmez.
+
+## 3. Göz takibi: `core/eye_tracker.py`
+
+**Model:** MediaPipe'ın hazır `FaceLandmarker` modeli. Kendi modelimizi eğitmiyoruz.
+MediaPipe'ın eski `mp.solutions.face_mesh` arayüzü yeni sürümlerde kaldırıldığı için
+güncel **Tasks API** kullanılıyor. Model yüz üzerinde 478 nokta verir; 468-477 arası iris noktalarıdır.
+
+**Neden ayrı thread?** Kameradan kare okumak ve modeli çalıştırmak her karede
+20-40 ms sürebilir. Bu işi ana döngüde yaparsak arayüz takılır. `EyeTracker`
+bu işi arka planda yapar ve sonucu kilit (`threading.Lock`) ile korunan bir değişkende tutar.
+Arayüz her karede sadece en son sonucu okur.
+
+**İris özelliği nasıl hesaplanıyor?** (`_eye_features`)
+
+1. Gözün iki köşesi arasına bir çizgi çekilir. Bu çizgi gözün "x ekseni" olur,
+   ona dik olan yön de "y ekseni".
+2. İrisin merkezi, iki köşenin ortasına göre bu eksenlerde ölçülür.
+3. Sonuç gözün genişliğine bölünür.
+
+Böylece:
+- Kameraya yaklaşıp uzaklaşmak sonucu çok değiştirmez (genişliğe bölündüğü için).
+- Kafa hafifçe yana yatınca da ölçüm bozulmaz (eksenler gözle birlikte döndüğü için).
+
+İki gözün değerlerinin ortalaması alınır. Göz kapakları arasındaki mesafe çok küçükse
+göz kırpılıyor kabul edilir ve o kare kullanılmaz.
+
+## 4. Kalibrasyon matematiği: `core/gaze_mapper.py`
+
+İris konumu (x, y) ile ekran koordinatı arasındaki ilişki doğrusal değil. Bu yüzden
+2. dereceden bir polinom kullanılıyor:
+
+```
+ekran_x = a0 + a1·x + a2·y + a3·x·y + a4·x² + a5·y²
+ekran_y = b0 + b1·x + b2·y + b3·x·y + b4·x² + b5·y²
+```
+
+- 9 kalibrasyon noktası var, bilinmeyen katsayı sayısı 6. Denklem sayısı bilinmeyenden
+  fazla olduğu için **en küçük kareler** yöntemiyle en uygun katsayılar bulunur.
+- NumPy ile: `katsayılar = (Aᵀ·A + λ·I)⁻¹ · Aᵀ · hedefler`
+- `λ` küçük bir ceza terimi (ridge). Az veriyle çalışırken katsayıların aşırı büyüyüp
+  noktalar arasında saçma tahminler yapmasını engeller.
+- Hesaplamadan önce özellikler ortalaması 0, standart sapması 1 olacak şekilde ölçeklenir.
+
+**Kalite ölçümü** (`leave_one_out_error`): Her nokta sırayla dışarıda bırakılır, kalan 8
+noktayla model kurulur ve dışarıdaki nokta tahmin edilir. Bu hataların ortalaması,
+modelin görmediği bir noktada ne kadar sapacağını gösterir.
+
+## 5. Kalibrasyon ekranı: `screens/calibration.py`
+
+Her nokta için üç aşama vardır:
+
+| Aşama | Süre | Ne olur |
+|---|---|---|
+| Hareket | 0.7 sn | Nokta bir önceki yerden yenisine kayar, göz onu takip eder |
+| Bekleme | 0.5 sn | Göz yeni noktaya oturur, bu sırada veri alınmaz |
+| Kayıt | 1.3 sn | Nokta küçülürken iris konumları kaydedilir |
+
+- Yüz kaybolursa süre durur, yüz geri gelince kaldığı yerden devam eder.
+- Bir noktada yeterli örnek yoksa (ör. sürekli göz kırpıldıysa) o noktada biraz daha beklenir.
+- Her noktanın örneklerinin **medyanı** alınır. Ortalama yerine medyan kullanmak,
+  arada olan göz kırpma veya ani bakış kaymalarının sonucu bozmasını önler.
+
+## 6. Bakış takibi ve yumuşatma: `core/gaze_tracker.py`, `core/smoothing.py`
+
+`GazeTracker.update()` her karede:
+1. Yeni kamera sonucu geldiyse iris özelliğini polinomdan geçirip ekran noktası bulur.
+2. Noktayı ekran sınırları içine çeker ve yumuşatıcıya verir.
+3. Yüz 0.5 saniyeden uzun görünmüyorsa bakış noktasını `None` yapar.
+
+Yumuşatma iki adımdır:
+- **Medyan (son 5 nokta):** tek karelik ani sıçramaları siler.
+- **Üstel hareketli ortalama:** `yeni = eski + α·(ölçüm − eski)`.
+  α küçükse imleç sakin ama biraz gecikmeli, büyükse hızlı ama titrek olur.
+
+## 7. Bakarak seçim: `core/dwell.py`, `ui/widgets.py`
+
+`DwellTimer` bir butona ne kadar bakıldığını 0 ile 1 arasında bir sayı olarak tutar.
+
+- Bakılıyorsa: `ilerleme += geçen_süre / seçim_süresi`
+- Bakılmıyorsa ilerleme sıfırlanmaz, yavaşça azalır. Webcam titremesiyle imleç bir an
+  butondan taşsa bile seçim baştan başlamaz.
+- İlerleme 1 olunca seçim yapılır. Kullanıcı gözünü butondan ayırmadan aynı buton
+  tekrar seçilmez (art arda yanlış seçimi önler).
+- Yeni bir ekran açıldığında butonlar kilitli başlar; önceki ekranda bakılan yerde yeni bir
+  buton varsa kendiliğinden seçilmez.
+
+`GazeButton` bu zamanlayıcıyı kullanan görsel buton. İlerleme hem butonun altında bir
+çubukla hem de imlecin etrafında dolan halkayla gösterilir.
+
+## 8. Ekranlar: `screens/`
+
+Her ekran `Screen` sınıfından türetilir ve aynı dört metodu yazar:
+`on_enter`, `handle_event`, `update`, `draw`. `App` sınıfı hangi ekranın açık olduğunu
+bilmeden bu metotları çağırır. Yeni bir ekran eklemek mevcut kodu değiştirmeyi gerektirmez
+(SOLID'deki açık/kapalı ilkesi).
+
+- `ModeScreen`: tüm modların ortak tabanı. Sol üstteki "Menü" butonunu (2 sn) ve başlığı
+  burada yazdık; her mod bunu tekrar yazmak zorunda kalmıyor.
+- `IntroScreen`: kamera önizlemesi ve talimatlar. Yüz 3 saniye görünürse kalibrasyon başlar,
+  böylece kullanıcının klavyeye dokunması gerekmez.
+- `MenuScreen`: üç büyük kutu. Kutuların büyük olmasının sebebi webcam'in hassasiyetinin düşük olması.
+
+## 9. Ana döngü: `app.py`
+
+Saniyede 60 kez:
+1. Klavye olaylarını işle (`C`, `M`, `Q`, `+`, `-`, `T`).
+2. Bakış noktasını güncelle (fare modundaysa fare konumunu kullan).
+3. Aktif ekranın `update` metodunu çağır. Yüz yoksa ekrana bakış noktası yerine `None`
+   gönderilir, böylece hiçbir buton dolmaz.
+4. Ekranı çiz; üstüne gerekirse uyarı şeridi, bakış imleci ve bilgi mesajı ekle.
+
+`dt` (iki kare arasındaki süre) 0.1 saniyeyle sınırlandırılır. Pencere sürüklenince
+oluşabilecek uzun bir donma, bir butonu tek karede dolduramaz.
+
+Hata durumları:
+- Kamera açılamazsa veya model bulunamazsa açılış ekranında açıklama gösterilir, program kapanmaz.
+- Tek bir karede MediaPipe hata verirse o kare atlanır.
+
+## 10. Fare modu (`T`)
+
+Kamera olmadan veya sunum sırasında arayüzü göstermek için fare imleci bakış noktası
+yerine kullanılır. Seçim mantığı tamamen aynıdır, sadece nokta kaynağı değişir.

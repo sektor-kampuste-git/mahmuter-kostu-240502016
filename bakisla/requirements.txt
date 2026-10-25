@@ -1,0 +1,7 @@
+# Python 3.10 - 3.12 ile çalışır (3.12 ile test edildi).
+mediapipe>=0.10.14
+# MediaPipe zaten opencv-contrib-python kuruyor; ikinci bir OpenCV paketi
+# (opencv-python) eklemek cv2 modülünde çakışmaya yol açabildiği için bunu kullanıyoruz.
+opencv-contrib-python>=4.8
+numpy>=1.24
+pygame>=2.5
