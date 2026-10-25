@@ -1,0 +1,51 @@
+{
+  "tarifler": [
+    {
+      "ad": "Mercimek Çorbası",
+      "porsiyon": "4 kişilik",
+      "malzemeler": [
+        "1 su bardağı kırmızı mercimek",
+        "1 adet kuru soğan",
+        "1 adet havuç",
+        "1 adet orta boy patates",
+        "2 yemek kaşığı tereyağı",
+        "1 yemek kaşığı un",
+        "1 tatlı kaşığı domates salçası",
+        "6 su bardağı sıcak su veya et suyu",
+        "Tuz, karabiber, kimyon",
+        "Servis için limon ve pul biber"
+      ],
+      "adimlar": [
+        {"metin": "Mercimeği bol suda, suyu berraklaşana kadar yıkayıp süzün."},
+        {"metin": "Soğanı, havucu ve patatesi küçük küpler halinde doğrayın."},
+        {"metin": "Tencerede 1 kaşık tereyağını eritin. Soğanı pembeleşene kadar kavurun.", "sure_dakika": 3},
+        {"metin": "Havuç ve patatesi ekleyip ara ara karıştırarak kavurmaya devam edin.", "sure_dakika": 2},
+        {"metin": "Unu ve salçayı ekleyin, kokusu çıkana kadar karıştırın."},
+        {"metin": "Mercimeği ve sıcak suyu ekleyin. Kapağı aralık bırakıp kısık ateşte mercimekler dağılana kadar pişirin.", "sure_dakika": 25},
+        {"metin": "Ocaktan alıp blenderdan geçirin. Kıvamı koyuysa biraz sıcak su ekleyin."},
+        {"metin": "Tuz, karabiber ve kimyonu ekleyip tekrar ocağa alın ve kaynatın.", "sure_dakika": 5},
+        {"metin": "Kalan tereyağını küçük bir tavada eritip pul biberi ekleyin. Çorbanın üzerine gezdirip limonla servis edin."}
+      ]
+    },
+    {
+      "ad": "Menemen",
+      "porsiyon": "2 kişilik",
+      "malzemeler": [
+        "3 adet yumurta",
+        "2 adet sivri biber",
+        "3 adet olgun domates",
+        "1 yemek kaşığı tereyağı veya zeytinyağı",
+        "Tuz, karabiber, pul biber",
+        "İsteğe bağlı: 1 küçük kuru soğan"
+      ],
+      "adimlar": [
+        {"metin": "Biberlerin saplarını alıp ince halkalar halinde doğrayın. Domateslerin kabuğunu soyup küçük küpler halinde doğrayın."},
+        {"metin": "Tavada yağı ısıtın. Biberleri (kullanıyorsanız soğanla birlikte) yumuşayana kadar kavurun.", "sure_dakika": 3},
+        {"metin": "Domatesleri ekleyin, suyunu biraz çekene kadar orta ateşte pişirin.", "sure_dakika": 5},
+        {"metin": "Tuz ve karabiberi ekleyin, ardından yumurtaları tavaya kırın."},
+        {"metin": "Yumurtaları birkaç kez hafifçe karıştırıp ateşi kısın. Sulu seviyorsanız fazla pişirmeyin.", "sure_dakika": 2},
+        {"metin": "Üzerine pul biber serpip tavada sıcak servis edin."}
+      ]
+    }
+  ]
+}
