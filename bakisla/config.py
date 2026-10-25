@@ -62,6 +62,7 @@ class Settings:
     menu_dwell_seconds: float
     sheet_dwell_seconds: float
     smoothing: float
+    reading_wpm: float
     fullscreen: bool
     window_width: int
     window_height: int
@@ -90,6 +91,7 @@ def load_settings() -> Settings:
         menu_dwell_seconds=_read_float("MENU_DWELL_SECONDS", 2.0, 1.0, 5.0),
         sheet_dwell_seconds=_read_float("SHEET_DWELL_SECONDS", 2.0, 1.0, 5.0),
         smoothing=_read_float("SMOOTHING", 0.25, 0.05, 1.0),
+        reading_wpm=_read_float("READING_WPM", 180, 60, 600),
         fullscreen=_read_bool("FULLSCREEN", True),
         window_width=_read_int("WINDOW_WIDTH", 1280, 800, 3840),
         window_height=_read_int("WINDOW_HEIGHT", 720, 600, 2160),

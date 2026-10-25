@@ -26,7 +26,7 @@ from core.countdown import CountdownTimer, format_seconds
 from core.recipes import Recipe, load_recipes
 from screens.base import ModeScreen, Point
 from ui import theme
-from ui.widgets import GazeButton, draw_text_center, wrap_text
+from ui.widgets import GazeButton, draw_text_center, grid_rects, wrap_text
 
 TIMER_CANCEL_SECONDS = 3.0   # Çalışan zamanlayıcıyı iptal etmek için daha uzun bakmak gerekir
 ALARM_REPEAT_SECONDS = 3.0   # Süre dolunca uyarı sesi bu aralıkla tekrarlanır
@@ -69,26 +69,12 @@ class RecipeScreen(ModeScreen):
 
     def _build_recipe_buttons(self) -> List[GazeButton]:
         """Her tarif için bir kutu oluşturur (satır başına en fazla 3)."""
-        if not self.recipes:
-            return []
         width, height = self.app.screen_size
-        fonts = self.app.fonts
-        count = len(self.recipes)
-        cols = min(count, 3)
-        rows = math.ceil(count / cols)
-        gap = fonts.px(48)
-        box_w = min(int(width * 0.36), (int(width * 0.84) - gap * (cols - 1)) // cols)
-        area_top, area_bottom = int(height * 0.27), int(height * 0.80)
-        box_h = min(int(height * 0.42), (area_bottom - area_top - gap * (rows - 1)) // rows)
-        total_w = cols * box_w + (cols - 1) * gap
-        total_h = rows * box_h + (rows - 1) * gap
-        left = (width - total_w) // 2
-        top = area_top + (area_bottom - area_top - total_h) // 2
-
+        area = pygame.Rect(int(width * 0.08), int(height * 0.27), int(width * 0.84), int(height * 0.53))
+        rects = grid_rects(len(self.recipes), area, self.app.fonts.px(48),
+                           int(width * 0.36), int(height * 0.42))
         buttons = []
-        for i, recipe in enumerate(self.recipes):
-            row, col = divmod(i, cols)
-            rect = pygame.Rect(left + col * (box_w + gap), top + row * (box_h + gap), box_w, box_h)
+        for rect, recipe in zip(rects, self.recipes):
             details = [recipe.servings, f"{len(recipe.steps)} adım"]
             if recipe.total_minutes:
                 details.append(f"yaklaşık {recipe.total_minutes} dk")

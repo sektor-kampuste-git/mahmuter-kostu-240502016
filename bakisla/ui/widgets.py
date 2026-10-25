@@ -29,6 +29,23 @@ def wrap_text(text: str, font: pygame.font.Font, max_width: int) -> List[str]:
     return lines
 
 
+def grid_rects(count: int, area: pygame.Rect, gap: int, max_w: int, max_h: int) -> List[pygame.Rect]:
+    """Verilen alana, satır başına en fazla 3 olacak şekilde ortalanmış kutu konumları üretir."""
+    if count <= 0:
+        return []
+    cols = min(count, 3)
+    rows = math.ceil(count / cols)
+    box_w = min(max_w, (area.width - gap * (cols - 1)) // cols)
+    box_h = min(max_h, (area.height - gap * (rows - 1)) // rows)
+    left = area.centerx - (cols * box_w + (cols - 1) * gap) // 2
+    top = area.centery - (rows * box_h + (rows - 1) * gap) // 2
+    rects = []
+    for i in range(count):
+        row, col = divmod(i, cols)
+        rects.append(pygame.Rect(left + col * (box_w + gap), top + row * (box_h + gap), box_w, box_h))
+    return rects
+
+
 def draw_text_center(surface: pygame.Surface, text: str, font: pygame.font.Font,
                      color: Tuple[int, int, int], center: Point) -> pygame.Rect:
     """Metni verilen noktaya ortalayarak çizer."""

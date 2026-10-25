@@ -17,7 +17,7 @@ from screens.base import Screen
 from screens.calibration import CalibrationScreen
 from screens.intro import IntroScreen
 from screens.menu import MenuScreen
-from screens.placeholder import PlaceholderScreen
+from screens.reading import ReadingScreen
 from screens.recipe import RecipeScreen
 from screens.sheet_music import SheetMusicScreen
 from ui import theme
@@ -81,7 +81,7 @@ class App:
             "menu": MenuScreen(self),
             "recipe": RecipeScreen(self),
             "sheet": SheetMusicScreen(self),
-            "reading": PlaceholderScreen(self, "Okuma Asistanı"),
+            "reading": ReadingScreen(self),
         }
         self.current: Screen = self.screens["intro"]
         self.current.on_enter()
