@@ -9,7 +9,7 @@ Her proje kendi klasöründe, kendi README dosyasıyla birlikte duruyor.
 
 | Klasör | Proje | Teknolojiler | Durum |
 |---|---|---|---|
-| [bakisla](bakisla/) | **Bakışla:** webcam ile göz kontrollü masaüstü uygulaması. Eller doluyken tarif takibi, bakarak nota sayfası çevirme ve okurken zorlanılan paragrafı fark eden ders asistanı. | Python, MediaPipe, OpenCV, NumPy, Pygame | Aşama 3 / 4 tamamlandı |
+| [bakisla](bakisla/) | **Bakışla:** webcam ile göz kontrollü masaüstü uygulaması. Eller doluyken tarif takibi, bakarak nota sayfası çevirme ve okurken zorlanılan paragrafı fark eden ders asistanı. Her şey yerelde çalışır, internet veya ücretli API gerekmez. | Python, MediaPipe, OpenCV, NumPy, Pygame, PyMuPDF | Tamamlandı (4 / 4 aşama) |
 
 ## Haftalık çalışmalar
 

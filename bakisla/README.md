@@ -11,14 +11,14 @@ Kullanım senaryoları:
 |---|---|---|
 | Tarif Asistanı | Yemek yaparken elleri hamurlu/ıslak olanlar | Hazır |
 | Nota Çevirici | Enstrüman çalarken sayfa çeviremeyen müzisyenler | Hazır |
-| Okuma Asistanı | Ders metninde zorlandığı yeri fark ettirmek isteyen öğrenciler | Sıradaki aşama |
+| Okuma Asistanı | Ders metninde zorlandığı yeri fark ettirmek isteyen öğrenciler | Hazır |
 
 ## Geliştirme aşamaları
 
 - [x] **Aşama 1:** Ortak altyapı (kamera, iris takibi, 9 noktalı kalibrasyon, yumuşatma, bakarak seçim) ve ana menü
 - [x] **Aşama 2:** Tarif Asistanı
 - [x] **Aşama 3:** Nota Sayfası Çevirici
-- [ ] **Aşama 4:** Okuma Asistanı
+- [x] **Aşama 4:** Okuma Asistanı
 
 ## Klasör yapısı
 
@@ -38,7 +38,9 @@ bakisla/
 │   ├── dwell.py          Bakarak seçim zamanlayıcısı
 │   ├── recipes.py        Tarif dosyasını okuma ve doğrulama
 │   ├── countdown.py      Mutfak zamanlayıcısı (geri sayım)
-│   └── sheet_pages.py    Nota sayfalarını resim/PDF'ten okuma
+│   ├── sheet_pages.py    Nota sayfalarını resim/PDF'ten okuma
+│   ├── lessons.py        Ders metnini okuma ve doğrulama
+│   └── reading_tracker.py  Paragraf bazında bakış süresi ve geri dönüş sayımı
 ├── ui/                   Çizimle ilgili parçalar
 │   ├── theme.py          Renkler ve yazı tipleri
 │   ├── widgets.py        Bakarak seçilen buton, ilerleme halkası, imleç, uyarı
@@ -50,9 +52,10 @@ bakisla/
 │   ├── menu.py           Ana menü
 │   ├── recipe.py         Mod 1: Tarif Asistanı
 │   ├── sheet_music.py    Mod 2: Nota Sayfası Çevirici
-│   └── placeholder.py    Henüz yazılmamış modlar için geçici ekran
+│   └── reading.py        Mod 3: Okuma Asistanı ve özet ekranı
 ├── data/
 │   ├── tarifler.json     Örnek tarifler (Mercimek Çorbası, Menemen)
+│   ├── dersler.json      Örnek ders metni (Fotosentez, 5 paragraf)
 │   └── notalar/          Örnek nota sayfaları (3 sayfa PNG)
 ├── tools/
 │   └── ornek_nota_uret.py    Örnek nota sayfalarını üreten araç
@@ -169,6 +172,44 @@ Notalar başka bir klasördeyse `.env` içinde `BAKISLA_SHEET_DIR` ile yolunu ve
 Repodaki örnek sayfalar telif sorunu olmasın diye `tools/ornek_nota_uret.py` ile çizilmiş
 Do majör alıştırmalarıdır.
 
+## Mod 3: Okuma Asistanı
+
+1. Menüden **Okuma Asistanı** kutusuna bakın. `data/dersler.json` içindeki ders açılır
+   (birden fazla ders varsa önce seçim ekranı gelir).
+2. Paragraflar alt alta, aralarında geniş boşlukla gösterilir. Metin ekrana sığmazsa
+   sayfalara bölünür; sağ alttaki **Sonraki** ile ilerlenir, son sayfada buton **Okumayı bitir** olur.
+3. Program her paragraf için şunları ölçer:
+   - **Bakış süresi:** bakışın o paragrafta kaldığı toplam süre.
+   - **Geri dönüş:** daha aşağıdaki bir paragraftan bu paragrafa geri dönülme sayısı.
+4. Okunduğu düşünülen paragrafın solunda yeşil bir çizgi görünür; takibin çalıştığını buradan görebilirsiniz.
+5. Bir paragrafta zorlandığınız anlaşılırsa yanında **Daha basit anlatayım mı?** butonu çıkar:
+   - paragrafa beklenen okuma süresinin 2 katından uzun bakıldıysa, veya
+   - paragrafa 3 veya daha fazla kez geri dönüldüyse.
+
+   Butona bakınca paragrafın yerinde, önceden yazılmış basit anlatım açılır.
+   **Asıl metne dön** ile tekrar asıl metne geçilir.
+6. Okuma bitince özet ekranı her paragraf için bakış süresini çubuk olarak gösterir.
+   Dikey çizgi beklenen okuma süresidir; zorlanılan paragraflar kırmızı çizilir.
+
+**Beklenen okuma süresi** kelime sayısından hesaplanır: dakikada 180 kelime varsayılır
+(`BAKISLA_READING_WPM`). 45 kelimelik bir paragraf için beklenen süre 15 saniye,
+yardımın çıkacağı süre 30 saniyedir. Çok kısa paragraflarda yardım 8 saniyeden önce çıkmaz.
+
+### Kendi ders metninizi eklemek
+
+`data/dersler.json` dosyasına yeni bir ders ekleyin. `basit` alanı yazılmazsa o paragraf
+için yardım butonu çıkmaz ama süre yine ölçülür:
+
+```json
+{
+  "baslik": "Hücre Zarı",
+  "aciklama": "Biyoloji · 9. sınıf",
+  "paragraflar": [
+    {"metin": "Hücre zarı, seçici geçirgen bir yapıdır...", "basit": "Hücre zarı bir kapı gibidir..."}
+  ]
+}
+```
+
 ## Yüz kaybolursa
 
 Yüz kameradan çıkarsa ekranın üstünde uyarı belirir ve yüz geri gelene kadar
@@ -186,6 +227,7 @@ Ayarlar ortam değişkenlerinden okunur. En kolay yol `.env.example` dosyasını
 | `BAKISLA_MENU_DWELL_SECONDS` | `2.0` | "Menü" butonu için süre (sn) |
 | `BAKISLA_SHEET_DWELL_SECONDS` | `2.0` | Nota Çevirici'de sayfa çevirme süresi (sn) |
 | `BAKISLA_SHEET_DIR` | `data/notalar` | Notaların okunduğu klasör |
+| `BAKISLA_READING_WPM` | `180` | Okuma Asistanı'nda dakikada okunan kelime varsayımı |
 | `BAKISLA_SMOOTHING` | `0.25` | Yumuşatma katsayısı; küçük değer daha sakin imleç |
 | `BAKISLA_FULLSCREEN` | `1` | `0` yapılırsa pencere modunda açılır |
 

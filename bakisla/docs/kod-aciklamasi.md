@@ -243,3 +243,62 @@ Yeni bir kaynak türü (ör. MusicXML) eklemek için aynı metotları yazan yeni
 Hazır bir eserin taranmış sayfasını koymak telif sorunu doğurabileceği için örnek sayfalar
 Pygame ile çizildi: beş çizgili porte, sol anahtarı, ölçü çizgileri ve dörtlük notalar.
 Notanın dikey yeri `y = alt_çizgi - konum × (çizgi_aralığı / 2)` ile hesaplanır.
+
+---
+
+## 13. Mod 3: Okuma Asistanı
+
+İlgili dosyalar: `screens/reading.py`, `core/reading_tracker.py`, `core/lessons.py`, `data/dersler.json`
+
+### Neden paragraf düzeyinde?
+
+Webcam ile bakış tahmini birkaç santimetre sapabiliyor; bu bir satır yüksekliğinden fazla.
+Kelime veya satır düzeyinde takip güvenilir olmaz. Paragraflar arasında geniş boşluk bırakıldığında
+ise bakışın hangi paragrafta olduğu rahatça ayırt edilebiliyor.
+
+### Okuma takibi (`core/reading_tracker.py`)
+
+Ekran her karede `tracker.update(paragraf_numarası, dt)` çağırır (bakış hiçbir paragrafta değilse `None`).
+
+1. **Kararlılık kontrolü:** Bakış yeni bir paragrafa geçince hemen "paragraf değişti" denmez.
+   Bakış orada en az 0.35 saniye kalmalı. Böylece iki paragrafın sınırında titreyen bakış,
+   sahte geri dönüşler üretmez.
+2. **Süre:** Okunan paragrafın `total_seconds` değerine her karede `dt` eklenir.
+3. **Geri dönüş:** Yeni paragraf, en son okunan paragraftan daha yukarıdaysa (numarası küçükse)
+   o paragrafın `returns` değeri bir artar. Bakış arada boşluğa veya butona gitse bile
+   "en son okunan paragraf" hatırlanır.
+
+**Zorlanma kuralı** (`ParagraphStats.needs_help`):
+
+```
+beklenen_süre = kelime_sayısı / (dakikada_kelime / 60)
+zorlandı = süre > max(8 sn, 2 × beklenen_süre)  veya  geri_dönüş >= 3
+```
+
+Bu sınıf Pygame kullanmadığı için ekran olmadan da test edilebilir: sahte paragraf numaraları
+verilip sonuçlar kontrol edilebilir.
+
+### Ekran (`screens/reading.py`)
+
+Ekranın üç durumu var: `SELECT` (ders seçimi, sadece birden fazla ders varsa), `READ` (okuma),
+`SUMMARY` (özet).
+
+- **Sayfalara bölme (`_layout`):** Paragraflar sırayla yerleştirilir; sığmayan paragraf yeni sayfaya geçer.
+- **Sabit paragraf yerleri:** Her paragrafın kutusu, asıl metin ile basit anlatımdan hangisi
+  uzunsa o kadar yüksek tutulur. Basit anlatım açıldığında paragraflar kaymaz. Bu önemli,
+  çünkü takip paragrafların ekrandaki konumuna göre yapılıyor.
+- **Bakış alanı (`_paragraph_at`):** Her paragrafın algılama alanı, aradaki boşluğun yarısı kadar
+  büyütülür. Bakış iki paragrafın arasına düşse bile en yakın paragrafa sayılır.
+- **Yardım butonu yeri:** Metin sütununun sağında, araya boşluk bırakılarak. Satır sonunu okuyan göz
+  oraya kısa süre kayabilir ama seçim için 1.5 saniye kesintisiz bakmak gerekir.
+- **Durum değişince kilit:** Sayfa veya durum değişince tüm butonlar kilitlenir (`disarm`).
+  "Okumayı bitir"e bakan göz, özet ekranında aynı köşede duran butonu kendiliğinden seçmez.
+
+### Özet ekranı
+
+Her paragraf için:
+- toplam bakış süresi yatay çubukla (kırmızı: zorlanıldı, yeşil: normal),
+- beklenen okuma süresi çubuğun üzerinde ince dikey çizgiyle,
+- geri dönüş sayısı ve basit anlatımın açılıp açılmadığı yazıyla gösterilir.
+
+Çubukların ölçeği en uzun süreye göre ayarlanır, böylece paragraflar birbiriyle karşılaştırılabilir.
