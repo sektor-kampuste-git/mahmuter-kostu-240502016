@@ -9,14 +9,14 @@ Kullanım senaryoları:
 
 | Mod | Kimin için | Durum |
 |---|---|---|
-| Tarif Asistanı | Yemek yaparken elleri hamurlu/ıslak olanlar | Sıradaki aşama |
-| Nota Çevirici | Enstrüman çalarken sayfa çeviremeyen müzisyenler | Planlandı |
+| Tarif Asistanı | Yemek yaparken elleri hamurlu/ıslak olanlar | Hazır |
+| Nota Çevirici | Enstrüman çalarken sayfa çeviremeyen müzisyenler | Sıradaki aşama |
 | Okuma Asistanı | Ders metninde zorlandığı yeri fark ettirmek isteyen öğrenciler | Planlandı |
 
 ## Geliştirme aşamaları
 
 - [x] **Aşama 1:** Ortak altyapı (kamera, iris takibi, 9 noktalı kalibrasyon, yumuşatma, bakarak seçim) ve ana menü
-- [ ] **Aşama 2:** Tarif Asistanı
+- [x] **Aşama 2:** Tarif Asistanı
 - [ ] **Aşama 3:** Nota Sayfası Çevirici
 - [ ] **Aşama 4:** Okuma Asistanı
 
@@ -35,16 +35,22 @@ bakisla/
 │   ├── gaze_mapper.py    İris konumu -> ekran koordinatı (polinom regresyon)
 │   ├── gaze_tracker.py   Bakış takibi: eşleme + yumuşatma + yüz kaybı kontrolü
 │   ├── smoothing.py      Titreme azaltma (medyan + üstel ortalama)
-│   └── dwell.py          Bakarak seçim zamanlayıcısı
+│   ├── dwell.py          Bakarak seçim zamanlayıcısı
+│   ├── recipes.py        Tarif dosyasını okuma ve doğrulama
+│   └── countdown.py      Mutfak zamanlayıcısı (geri sayım)
 ├── ui/                   Çizimle ilgili parçalar
 │   ├── theme.py          Renkler ve yazı tipleri
-│   └── widgets.py        Bakarak seçilen buton, ilerleme halkası, imleç, uyarı
+│   ├── widgets.py        Bakarak seçilen buton, ilerleme halkası, imleç, uyarı
+│   └── sound.py          Zamanlayıcı bitince çalan uyarı sesi
 ├── screens/              Her ekran ayrı dosyada
 │   ├── base.py           Ortak Screen ve ModeScreen ("Menü" butonu) sınıfları
 │   ├── intro.py          Açılış: kamera önizlemesi ve talimatlar
 │   ├── calibration.py    9 noktalı kalibrasyon
 │   ├── menu.py           Ana menü
+│   ├── recipe.py         Mod 1: Tarif Asistanı
 │   └── placeholder.py    Henüz yazılmamış modlar için geçici ekran
+├── data/
+│   └── tarifler.json     Örnek tarifler (Mercimek Çorbası, Menemen)
 ├── models/
 │   └── face_landmarker.task   MediaPipe'ın hazır yüz/iris modeli
 └── docs/
@@ -95,6 +101,42 @@ internet bağlantısı gerekmez.
 | `+` / `-` | Seçim süresini 0.25 sn artır / azalt |
 | `T` | Fare modu: bakış yerine fare imleci kullanılır (kamerasız test için) |
 | `Boşluk` | Açılış ekranında kalibrasyonu hemen başlat |
+
+## Mod 1: Tarif Asistanı
+
+1. Menüden **Tarif Asistanı** kutusuna bakın, sonra yapmak istediğiniz tarifin kutusuna bakın.
+2. İlk sayfada malzemeler listelenir. Sağ alttaki **Sonraki** butonuna bakarak adımlara geçin,
+   sol alttaki **Önceki** ile geri dönün. Malzeme sayfasında sol alt buton **Tarifler** listesine döndürür.
+3. Süresi olan adımlarda sağ üstte **Zamanlayıcı** çıkar. Ona bakınca geri sayım başlar.
+   Geri sayım siz başka adımlara, hatta ana menüye geçseniz de devam eder.
+   İptal etmek için kutuya 3 saniye bakın (yanlışlıkla iptal olmasın diye daha uzun).
+4. Süre dolunca üç kısa bip sesi çalar ve kutu kırmızıya döner. Kapatmak için kutuya bakın.
+   Kimse kapatmazsa ses bir dakika boyunca 3 saniyede bir tekrarlanır.
+
+Okunan metin hep ekranın ortasındadır, butonlar köşelerdedir. Böylece adımı okurken
+bakış butonlara kaymaz. Bir butonla seçim yaptıktan sonra gözünüzü butondan ayırmadan
+aynı buton tekrar seçilmez; yani "Sonraki"ye bakmaya devam ederseniz adımlar art arda atlanmaz.
+
+### Kendi tarifinizi eklemek
+
+`data/tarifler.json` dosyasına yeni bir kayıt ekleyin. `sure_dakika` isteğe bağlıdır,
+ondalık da olabilir (`0.5` = 30 saniye):
+
+```json
+{
+  "ad": "Haşlanmış Yumurta",
+  "porsiyon": "1 kişilik",
+  "malzemeler": ["2 adet yumurta", "Su"],
+  "adimlar": [
+    {"metin": "Yumurtaları tencereye koyup üzerini geçecek kadar su ekleyin."},
+    {"metin": "Su kaynayınca rafadan için bekleyin.", "sure_dakika": 4}
+  ]
+}
+```
+
+Adı veya adımı olmayan kayıtlar atlanır. Dosya bozuksa program kapanmaz, ekranda hata mesajı gösterir.
+
+## Yüz kaybolursa
 
 Yüz kameradan çıkarsa ekranın üstünde uyarı belirir ve yüz geri gelene kadar
 hiçbir seçim yapılmaz.

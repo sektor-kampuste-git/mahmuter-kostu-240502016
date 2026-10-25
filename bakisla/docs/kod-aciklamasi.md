@@ -1,4 +1,4 @@
-# Kodun açıklaması (Aşama 1: altyapı ve ana menü)
+# Kodun açıklaması
 
 Bu belge her dosyanın ne yaptığını sunumda anlatılabilecek şekilde özetler.
 Dosyalar üç gruba ayrılmıştır:
@@ -146,3 +146,55 @@ Hata durumları:
 
 Kamera olmadan veya sunum sırasında arayüzü göstermek için fare imleci bakış noktası
 yerine kullanılır. Seçim mantığı tamamen aynıdır, sadece nokta kaynağı değişir.
+
+---
+
+## 11. Mod 1: Tarif Asistanı
+
+İlgili dosyalar: `screens/recipe.py`, `core/recipes.py`, `core/countdown.py`, `ui/sound.py`, `data/tarifler.json`
+
+### Tarif verisi (`core/recipes.py`)
+
+- Tarifler JSON dosyasından okunur ve `Recipe` / `RecipeStep` sınıflarına dönüştürülür.
+  Ekran kodu JSON'la uğraşmaz, sadece bu sınıfları kullanır.
+- Dosya yoksa veya bozuksa `load_recipes` hata mesajı döndürür, ekran bu mesajı gösterir.
+- Eksik bilgili (adı veya adımı olmayan) tarifler atlanır, diğerleri kullanılmaya devam eder.
+- Süre dakika olarak yazılır ama içeride saniyeye çevrilir.
+
+### Ekran durumları (`screens/recipe.py`)
+
+Ekranın iki durumu var: `SELECT` (tarif seçimi) ve `STEPS` (adımlar).
+Adımlar bölümünde sayfa 0 malzeme listesi, 1'den n'ye kadar sayfalar tarif adımlarıdır.
+Durum değişince `_refresh_visibility()` hangi butonların görüneceğini ve yazılarını ayarlar
+(ör. son adımda "Sonraki" yerine "Bitir").
+
+Yerleşim, yanlış seçimi önleyecek şekilde tasarlandı:
+- Metin ekranın ortasında, butonlardan uzak bir alanda (`_text_area`).
+- "Önceki" sol altta, "Sonraki" sağ altta, "Zamanlayıcı" sağ üstte, "Menü" sol üstte.
+- Uzun bir adım metni sığmazsa yazı boyutu otomatik küçültülür (`_draw_step`).
+
+### Zamanlayıcı (`core/countdown.py`)
+
+- `CountdownTimer` üç durumda olabilir: `IDLE` (boş), `RUNNING` (sayıyor), `FINISHED` (süre doldu).
+- Kalan süre kare sayısıyla değil saatle hesaplanır: `bitiş_zamanı - şimdi`.
+  Program bir an yavaşlasa bile zamanlayıcı geri kalmaz.
+- Zamanlayıcıyı hangi adımın başlattığı saklanır, böylece başka adımdayken
+  "Adım 3 için zamanlayıcı çalışıyor" bilgisi gösterilir.
+
+**Kullanıcı başka ekrandayken de çalışması için:** `Screen` sınıfına `tick_background()` metodu
+eklendi. `App` her karede bu metodu açık olsun olmasın bütün ekranlar için çağırır.
+Tarif ekranı bunu kullanarak menüdeyken bile süreyi kontrol eder ve sesi çalar.
+
+### Uyarı sesi (`ui/sound.py`)
+
+Ses dosyası yerine bip sesi NumPy ile üretilir: 880 Hz'lik bir sinüs dalgası,
+başında ve sonunda 10 ms yumuşak geçiş (hoparlörde "çıt" sesi olmasın diye), üç kez tekrar.
+Bilgisayarda ses aygıtı yoksa program hata vermez, sessiz devam eder.
+
+### Butonların farklı bekleme süreleri
+
+| Buton | Süre | Neden |
+|---|---|---|
+| Önceki / Sonraki / tarif kutuları | Genel ayar (1.5 sn) | Sık kullanılır |
+| Menü | 2 sn | Yanlışlıkla moddan çıkmamak için |
+| Zamanlayıcıyı iptal | 3 sn | Çalışan süreyi yanlışlıkla kaybetmemek için |
