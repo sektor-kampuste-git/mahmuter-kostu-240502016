@@ -40,6 +40,9 @@ class Screen:
     def draw(self, surface: pygame.Surface) -> None:
         """Ekranı çizer."""
 
+    def tick_background(self, now: float) -> None:
+        """Ekran açık olmasa da her karede çağrılır (ör. arka planda çalışan zamanlayıcı)."""
+
     def max_progress(self) -> float:
         """Ekrandaki butonların en yüksek seçim ilerlemesi (imleç halkası için)."""
         return max((b.progress for b in self.buttons if b.visible), default=0.0)

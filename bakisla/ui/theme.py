@@ -27,6 +27,7 @@ class Fonts:
         self.scale = scale
         self.title = pygame.font.SysFont(FONT_NAMES, int(64 * scale), bold=True)
         self.heading = pygame.font.SysFont(FONT_NAMES, int(42 * scale), bold=True)
+        self.step = pygame.font.SysFont(FONT_NAMES, int(58 * scale))
         self.body_large = pygame.font.SysFont(FONT_NAMES, int(46 * scale))
         self.body = pygame.font.SysFont(FONT_NAMES, int(30 * scale))
         self.small = pygame.font.SysFont(FONT_NAMES, int(22 * scale))

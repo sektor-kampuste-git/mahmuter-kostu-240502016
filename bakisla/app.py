@@ -18,7 +18,9 @@ from screens.calibration import CalibrationScreen
 from screens.intro import IntroScreen
 from screens.menu import MenuScreen
 from screens.placeholder import PlaceholderScreen
+from screens.recipe import RecipeScreen
 from ui import theme
+from ui.sound import Beeper
 from ui.theme import Fonts
 from ui.widgets import draw_banner, draw_gaze_cursor, draw_text_center
 
@@ -47,6 +49,8 @@ class App:
         """Pencereyi açar, göz takibini başlatır ve ekranları oluşturur."""
         self.settings = settings
         enable_dpi_awareness()
+        # Uyarı sesi için 16 bit, tek kanal ses ayarı (pygame.init'ten önce verilmeli).
+        pygame.mixer.pre_init(44100, -16, 1, 512)
         pygame.init()
         pygame.display.set_caption("Bakışla")
         if settings.fullscreen:
@@ -55,6 +59,7 @@ class App:
             self.surface = pygame.display.set_mode((settings.window_width, settings.window_height))
         self.screen_size: Tuple[int, int] = self.surface.get_size()
         self.fonts = Fonts(self.screen_size[1])
+        self.sound = Beeper()
 
         camera = Camera(settings.camera_index, settings.camera_width, settings.camera_height)
         self.eye_tracker = EyeTracker(camera, settings.model_path)
@@ -73,7 +78,7 @@ class App:
             "intro": IntroScreen(self),
             "calibration": CalibrationScreen(self),
             "menu": MenuScreen(self),
-            "recipe": PlaceholderScreen(self, "Tarif Asistanı"),
+            "recipe": RecipeScreen(self),
             "sheet": PlaceholderScreen(self, "Nota Çevirici"),
             "reading": PlaceholderScreen(self, "Okuma Asistanı"),
         }
@@ -119,6 +124,9 @@ class App:
                     self._handle_event(event)
                 self._update_gaze()
                 self.current.update(dt, self.gaze_point if self.face_visible else None)
+                now = time.monotonic()
+                for screen in self.screens.values():
+                    screen.tick_background(now)
                 self._draw()
         finally:
             self.eye_tracker.stop()

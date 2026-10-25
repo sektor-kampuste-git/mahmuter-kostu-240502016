@@ -95,6 +95,8 @@ class GazeButton:
         self.timer = DwellTimer()
         self.hovered = False
         self.visible = True
+        self.caption = ""      # Etiketin altındaki küçük açıklama satırı
+        self.warning = False   # True ise buton uyarı renginde çizilir
 
     @property
     def progress(self) -> float:
@@ -116,8 +118,12 @@ class GazeButton:
         if not self.visible:
             return
         radius = fonts.px(18)
-        fill = theme.SURFACE_ACTIVE if self.hovered else theme.SURFACE
-        border = theme.ACCENT if self.hovered else theme.BORDER
+        if self.warning:
+            fill, border, bar_color = theme.WARNING_SOFT, theme.WARNING, theme.WARNING
+        else:
+            fill = theme.SURFACE_ACTIVE if self.hovered else theme.SURFACE
+            border = theme.ACCENT if self.hovered else theme.BORDER
+            bar_color = theme.ACCENT
         pygame.draw.rect(surface, fill, self.rect, border_radius=radius)
         pygame.draw.rect(surface, border, self.rect, width=3 if self.hovered else 2, border_radius=radius)
 
@@ -126,7 +132,16 @@ class GazeButton:
             inner = self.rect.inflate(-radius * 2, 0)
             bar = pygame.Rect(inner.left, self.rect.bottom - bar_h - fonts.px(10),
                               int(inner.width * self.progress), bar_h)
-            pygame.draw.rect(surface, theme.ACCENT, bar, border_radius=bar_h // 2)
+            pygame.draw.rect(surface, bar_color, bar, border_radius=bar_h // 2)
+
+        if self.caption:
+            label_color = theme.WARNING if self.warning else theme.INK
+            center_x = self.rect.centerx
+            draw_text_center(surface, self.label, fonts.button, label_color,
+                             (center_x, self.rect.centery - fonts.px(16)))
+            draw_text_center(surface, self.caption, fonts.small, theme.INK_SOFT,
+                             (center_x, self.rect.centery + fonts.px(22)))
+            return
 
         if self.sublabel:
             label_y = self.rect.centery - fonts.px(30)
