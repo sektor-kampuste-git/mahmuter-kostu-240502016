@@ -1,0 +1,30 @@
+{
+  "dersler": [
+    {
+      "baslik": "Fotosentez",
+      "aciklama": "Biyoloji · 9. sınıf",
+      "paragraflar": [
+        {
+          "metin": "Fotosentez; yeşil bitkilerin, alglerin ve bazı bakterilerin ışık enerjisini kullanarak karbondioksit ve sudan glikoz ürettiği, bu sırada da oksijen açığa çıkardığı biyokimyasal bir süreçtir. Bu süreç sayesinde güneşten gelen enerji kimyasal bağ enerjisine dönüştürülür ve besin zincirinin başlangıcını oluşturan organik madde sentezlenmiş olur.",
+          "basit": "Bitkiler güneş ışığını kullanarak kendi besinlerini yapar. Bunun için havadan karbondioksit, topraktan su alırlar. Sonuçta şeker (glikoz) üretirler ve havaya oksijen verirler. Biz ve diğer canlılar da bu besinlere ve oksijene bağlıyız."
+        },
+        {
+          "metin": "Fotosentez, bitki hücrelerinde kloroplast adı verilen organellerde gerçekleşir. Kloroplastların tilakoit zarlarında bulunan klorofil pigmenti, görünür ışığın özellikle mavi ve kırmızı dalga boylarını soğururken yeşil ışığı büyük oranda yansıtır. Yaprakların yeşil görünmesinin nedeni, klorofilin yeşil ışığı soğurmayıp yansıtmasıdır.",
+          "basit": "Bu işi hücrenin içindeki kloroplast denen küçük bölümler yapar. İçlerindeki klorofil adlı yeşil madde ışığı yakalar. Klorofil mavi ve kırmızı ışığı kullanır, yeşil ışığı ise geri yansıtır. Yapraklar bu yüzden bize yeşil görünür."
+        },
+        {
+          "metin": "Sürecin ilk aşaması olan ışığa bağımlı tepkimelerde, klorofilin soğurduğu enerjiyle su molekülleri parçalanır. Bu parçalanma sonucunda oksijen açığa çıkar; elde edilen enerji ise ATP ve NADPH adı verilen enerji taşıyıcı moleküllerde depolanır. Atmosferdeki oksijenin önemli bir kısmı bu tepkimelerden kaynaklanır.",
+          "basit": "İlk aşamada yakalanan ışık enerjisi suyu parçalar. Sudan çıkan oksijen havaya verilir. Işığın enerjisi de ATP ve NADPH denen küçük \"enerji paketlerine\" yüklenir. Bu paketler bir sonraki aşamada kullanılacaktır."
+        },
+        {
+          "metin": "İkinci aşama olan Calvin döngüsü, kloroplastın stroma bölgesinde gerçekleşir ve doğrudan ışığa ihtiyaç duymaz. Bu döngüde, ilk aşamada üretilen ATP ve NADPH kullanılarak atmosferden alınan karbondioksit organik moleküllere bağlanır ve sonunda glikoz sentezlenir. Bu nedenle bu aşamaya karbon tutma tepkimeleri de denir.",
+          "basit": "İkinci aşamaya Calvin döngüsü denir ve doğrudan ışık gerektirmez. Bitki, ilk aşamada doldurduğu enerji paketlerini harcayarak havadan aldığı karbondioksiti şekere çevirir. Yani karbondioksit, bitkinin besini olan glikozun yapı taşı olur."
+        },
+        {
+          "metin": "Fotosentezin hızı ışık şiddeti, karbondioksit miktarı ve sıcaklık gibi çevresel etkenlere bağlıdır. Bu etkenlerden biri yetersiz kaldığında, diğerleri ne kadar uygun olursa olsun hız belirli bir değerin üzerine çıkamaz. Bu duruma sınırlayıcı faktör ilkesi denir ve seralarda verimi artırmak için bu ilke dikkate alınır.",
+          "basit": "Işık, karbondioksit ve sıcaklık, fotosentezin ne kadar hızlı olacağını belirler. Bunlardan biri azsa, diğerleri bol olsa bile hız artmaz; eksik olan şey hızı sınırlar. Seralarda bu yüzden ışık ve sıcaklık ayarlanarak bitkilerin daha hızlı büyümesi sağlanır."
+        }
+      ]
+    }
+  ]
+}
