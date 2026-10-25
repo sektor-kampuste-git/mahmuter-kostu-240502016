@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Yerel ayarlar (örnek dosya .env.example olarak repoda)
+.env
+
+# Editör / işletim sistemi
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Test sırasında alınan ekran görüntüleri
+screenshots/
