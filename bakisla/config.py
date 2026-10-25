@@ -60,12 +60,14 @@ class Settings:
     camera_height: int
     dwell_seconds: float
     menu_dwell_seconds: float
+    sheet_dwell_seconds: float
     smoothing: float
     fullscreen: bool
     window_width: int
     window_height: int
     model_path: Path
     data_dir: Path
+    sheet_dir: Path
 
     MIN_DWELL = 0.5
     MAX_DWELL = 4.0
@@ -86,10 +88,12 @@ def load_settings() -> Settings:
         camera_height=_read_int("CAMERA_HEIGHT", 480, 240, 1080),
         dwell_seconds=_read_float("DWELL_SECONDS", 1.5, Settings.MIN_DWELL, Settings.MAX_DWELL),
         menu_dwell_seconds=_read_float("MENU_DWELL_SECONDS", 2.0, 1.0, 5.0),
+        sheet_dwell_seconds=_read_float("SHEET_DWELL_SECONDS", 2.0, 1.0, 5.0),
         smoothing=_read_float("SMOOTHING", 0.25, 0.05, 1.0),
         fullscreen=_read_bool("FULLSCREEN", True),
         window_width=_read_int("WINDOW_WIDTH", 1280, 800, 3840),
         window_height=_read_int("WINDOW_HEIGHT", 720, 600, 2160),
         model_path=Path(os.environ.get(ENV_PREFIX + "MODEL_PATH") or model_default),
         data_dir=BASE_DIR / "data",
+        sheet_dir=Path(os.environ.get(ENV_PREFIX + "SHEET_DIR") or BASE_DIR / "data" / "notalar"),
     )

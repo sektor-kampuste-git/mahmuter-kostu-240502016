@@ -5,3 +5,5 @@ mediapipe>=0.10.14
 opencv-contrib-python>=4.8
 numpy>=1.24
 pygame>=2.5
+# Nota Çevirici modunda PDF açmak için
+pymupdf>=1.23

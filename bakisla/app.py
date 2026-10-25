@@ -19,6 +19,7 @@ from screens.intro import IntroScreen
 from screens.menu import MenuScreen
 from screens.placeholder import PlaceholderScreen
 from screens.recipe import RecipeScreen
+from screens.sheet_music import SheetMusicScreen
 from ui import theme
 from ui.sound import Beeper
 from ui.theme import Fonts
@@ -79,7 +80,7 @@ class App:
             "calibration": CalibrationScreen(self),
             "menu": MenuScreen(self),
             "recipe": RecipeScreen(self),
-            "sheet": PlaceholderScreen(self, "Nota Çevirici"),
+            "sheet": SheetMusicScreen(self),
             "reading": PlaceholderScreen(self, "Okuma Asistanı"),
         }
         self.current: Screen = self.screens["intro"]
