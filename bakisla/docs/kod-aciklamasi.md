@@ -198,3 +198,48 @@ Bilgisayarda ses aygıtı yoksa program hata vermez, sessiz devam eder.
 | Önceki / Sonraki / tarif kutuları | Genel ayar (1.5 sn) | Sık kullanılır |
 | Menü | 2 sn | Yanlışlıkla moddan çıkmamak için |
 | Zamanlayıcıyı iptal | 3 sn | Çalışan süreyi yanlışlıkla kaybetmemek için |
+
+---
+
+## 12. Mod 2: Nota Sayfası Çevirici
+
+İlgili dosyalar: `screens/sheet_music.py`, `core/sheet_pages.py`, `tools/ornek_nota_uret.py`
+
+### Sayfaları okumak (`core/sheet_pages.py`)
+
+İki tür kaynak var ve ikisi de aynı metotlara sahip (`page_count`, `render`, `close`):
+
+| Sınıf | Ne yapar |
+|---|---|
+| `ImagePages` | PNG/JPG dosyalarını OpenCV ile okur, ekrana sığacak boyuta küçültür |
+| `PdfPages` | PDF sayfasını PyMuPDF ile tam ekrana uygun çözünürlükte resme çevirir |
+
+Ekran hangi kaynakla çalıştığını bilmez, sadece `render(sayfa, genişlik, yükseklik)` çağırır.
+Yeni bir kaynak türü (ör. MusicXML) eklemek için aynı metotları yazan yeni bir sınıf yeterli olur.
+
+- Resimler `np.fromfile` + `cv2.imdecode` ile okunur. `cv2.imread` Windows'ta Türkçe karakterli
+  dosya yollarını açamıyor, bu yöntem açabiliyor.
+- Ölçekleme en-boy oranını korur (`fit_size`): `oran = min(alan_genişliği / genişlik, alan_yüksekliği / yükseklik)`.
+- PDF'te sayfa önce küçük çizilip büyütülmez; doğrudan gereken çözünürlükte çizilir, notalar keskin kalır.
+- "Doğal sıralama" (`natural_key`): dosya adı sayılar ve yazılar olarak parçalanır,
+  sayılar sayı olarak karşılaştırılır. Böylece `sayfa10` `sayfa2`'den sonra gelir.
+
+### Ekran (`screens/sheet_music.py`)
+
+- **Sayfa alanı:** Köşe bölgeleri ve menü butonunun arasında kalan orta şerit. Nota sayfası dikey
+  olduğu için yan taraflar zaten boş kalıyor; çevirme bölgeleri bu boşluğa yerleştirildi.
+- **Neden köşeler?** Bakış noktası ekran sınırına sıkıştırıldığı (`_clamp`) için kullanıcı ekranın
+  köşesinin biraz dışına bile baksa nokta köşede kalır. Yani köşe, küçük olsa da hedeflemesi kolay
+  bir yerdir; okuma sırasında ise oraya bakılmaz.
+- **Önbellek:** Açık sayfanın 2 sayfa uzağına kadar olan sayfalar bellekte tutulur, daha uzaktakiler
+  silinir. Bir sonraki sayfa çevirmeden önce hazırlanır (her karede en fazla bir sayfa, arayüz takılmasın diye).
+- **Geri bildirim:** Çevirme anında eski sayfa solarak kayar, yeni sayfa gelir (0.35 sn).
+  Sağ üstteki sayfa numarası 1 saniye yeşil yanar.
+- **Pedal desteği:** Sayfa çevirme pedalları bilgisayara ok veya PageDown tuşu gönderir;
+  `handle_event` bu tuşları da kabul eder.
+
+### Örnek notalar (`tools/ornek_nota_uret.py`)
+
+Hazır bir eserin taranmış sayfasını koymak telif sorunu doğurabileceği için örnek sayfalar
+Pygame ile çizildi: beş çizgili porte, sol anahtarı, ölçü çizgileri ve dörtlük notalar.
+Notanın dikey yeri `y = alt_çizgi - konum × (çizgi_aralığı / 2)` ile hesaplanır.

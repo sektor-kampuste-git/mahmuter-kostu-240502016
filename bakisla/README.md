@@ -10,14 +10,14 @@ Kullanım senaryoları:
 | Mod | Kimin için | Durum |
 |---|---|---|
 | Tarif Asistanı | Yemek yaparken elleri hamurlu/ıslak olanlar | Hazır |
-| Nota Çevirici | Enstrüman çalarken sayfa çeviremeyen müzisyenler | Sıradaki aşama |
-| Okuma Asistanı | Ders metninde zorlandığı yeri fark ettirmek isteyen öğrenciler | Planlandı |
+| Nota Çevirici | Enstrüman çalarken sayfa çeviremeyen müzisyenler | Hazır |
+| Okuma Asistanı | Ders metninde zorlandığı yeri fark ettirmek isteyen öğrenciler | Sıradaki aşama |
 
 ## Geliştirme aşamaları
 
 - [x] **Aşama 1:** Ortak altyapı (kamera, iris takibi, 9 noktalı kalibrasyon, yumuşatma, bakarak seçim) ve ana menü
 - [x] **Aşama 2:** Tarif Asistanı
-- [ ] **Aşama 3:** Nota Sayfası Çevirici
+- [x] **Aşama 3:** Nota Sayfası Çevirici
 - [ ] **Aşama 4:** Okuma Asistanı
 
 ## Klasör yapısı
@@ -37,7 +37,8 @@ bakisla/
 │   ├── smoothing.py      Titreme azaltma (medyan + üstel ortalama)
 │   ├── dwell.py          Bakarak seçim zamanlayıcısı
 │   ├── recipes.py        Tarif dosyasını okuma ve doğrulama
-│   └── countdown.py      Mutfak zamanlayıcısı (geri sayım)
+│   ├── countdown.py      Mutfak zamanlayıcısı (geri sayım)
+│   └── sheet_pages.py    Nota sayfalarını resim/PDF'ten okuma
 ├── ui/                   Çizimle ilgili parçalar
 │   ├── theme.py          Renkler ve yazı tipleri
 │   ├── widgets.py        Bakarak seçilen buton, ilerleme halkası, imleç, uyarı
@@ -48,9 +49,13 @@ bakisla/
 │   ├── calibration.py    9 noktalı kalibrasyon
 │   ├── menu.py           Ana menü
 │   ├── recipe.py         Mod 1: Tarif Asistanı
+│   ├── sheet_music.py    Mod 2: Nota Sayfası Çevirici
 │   └── placeholder.py    Henüz yazılmamış modlar için geçici ekran
 ├── data/
-│   └── tarifler.json     Örnek tarifler (Mercimek Çorbası, Menemen)
+│   ├── tarifler.json     Örnek tarifler (Mercimek Çorbası, Menemen)
+│   └── notalar/          Örnek nota sayfaları (3 sayfa PNG)
+├── tools/
+│   └── ornek_nota_uret.py    Örnek nota sayfalarını üreten araç
 ├── models/
 │   └── face_landmarker.task   MediaPipe'ın hazır yüz/iris modeli
 └── docs/
@@ -136,6 +141,34 @@ ondalık da olabilir (`0.5` = 30 saniye):
 
 Adı veya adımı olmayan kayıtlar atlanır. Dosya bozuksa program kapanmaz, ekranda hata mesajı gösterir.
 
+## Mod 2: Nota Sayfası Çevirici
+
+1. Menüden **Nota Çevirici** kutusuna bakın. `data/notalar/` klasöründeki notalar açılır.
+2. Sayfa, ekranın yüksekliğine sığacak şekilde ortada gösterilir.
+3. Sağ alt köşedeki **Sonraki** bölgesine 2 saniye bakınca sayfa ilerler,
+   sol alt köşedeki **Önceki** bölgesine bakınca geri döner.
+4. Sayfa çevrilince yeni sayfa yana kayarak gelir ve sağ üstteki sayfa numarası
+   bir saniye yeşil yanar; böylece çevirmenin gerçekleştiği göz ucuyla bile fark edilir.
+
+**Yanlış çevirmeyi önlemek için:** Müzisyen son satırları okurken bakışı sayfanın alt ortasındadır.
+Çevirme bölgeleri ise sayfanın dışında, ekranın en köşesinde ve küçüktür. Bu modda bekleme süresi
+de genel ayardan bağımsız olarak 2 saniyedir (`BAKISLA_SHEET_DWELL_SECONDS`).
+İlk sayfada "Önceki", son sayfada "Sonraki" bölgesi kapanır.
+
+Klavye veya Bluetooth sayfa çevirme pedalı ile de kullanılabilir: `→` / `PageDown` / `Boşluk` sonraki,
+`←` / `PageUp` önceki sayfa.
+
+### Kendi notalarınızı eklemek
+
+`data/notalar/` klasörüne şunlardan birini koyun:
+- **PDF:** Klasörde PDF varsa o kullanılır (birden fazlaysa alfabetik olarak ilki).
+- **Resimler (PNG/JPG):** PDF yoksa resimler dosya adına göre sıralanır. Sıralama sayıları doğru
+  anlar: `sayfa2.png`, `sayfa10.png`'den önce gelir.
+
+Notalar başka bir klasördeyse `.env` içinde `BAKISLA_SHEET_DIR` ile yolunu verebilirsiniz.
+Repodaki örnek sayfalar telif sorunu olmasın diye `tools/ornek_nota_uret.py` ile çizilmiş
+Do majör alıştırmalarıdır.
+
 ## Yüz kaybolursa
 
 Yüz kameradan çıkarsa ekranın üstünde uyarı belirir ve yüz geri gelene kadar
@@ -151,6 +184,8 @@ Ayarlar ortam değişkenlerinden okunur. En kolay yol `.env.example` dosyasını
 | `BAKISLA_CAMERA_INDEX` | `0` | Kamera numarası |
 | `BAKISLA_DWELL_SECONDS` | `1.5` | Bakarak seçim süresi (sn) |
 | `BAKISLA_MENU_DWELL_SECONDS` | `2.0` | "Menü" butonu için süre (sn) |
+| `BAKISLA_SHEET_DWELL_SECONDS` | `2.0` | Nota Çevirici'de sayfa çevirme süresi (sn) |
+| `BAKISLA_SHEET_DIR` | `data/notalar` | Notaların okunduğu klasör |
 | `BAKISLA_SMOOTHING` | `0.25` | Yumuşatma katsayısı; küçük değer daha sakin imleç |
 | `BAKISLA_FULLSCREEN` | `1` | `0` yapılırsa pencere modunda açılır |
 
@@ -204,6 +239,7 @@ Ayrıntılı anlatım: [docs/kod-aciklamasi.md](docs/kod-aciklamasi.md)
 - [OpenCV](https://opencv.org/) (Apache 2.0): kamera ve görüntü işleme
 - [NumPy](https://numpy.org/) (BSD): regresyon ve hesaplamalar
 - [Pygame](https://www.pygame.org/) (LGPL): tam ekran arayüz
+- [PyMuPDF](https://github.com/pymupdf/PyMuPDF) (AGPL): PDF nota sayfalarını resme çevirme
 
 `models/face_landmarker.task` dosyası Google'ın MediaPipe modelidir ve
 Apache 2.0 lisansıyla dağıtılır; değiştirilmeden kullanılmıştır.
