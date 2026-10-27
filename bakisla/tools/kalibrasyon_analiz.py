@@ -38,7 +38,7 @@ def analyse(path: Path) -> None:
         return
     for name, error in result.model_errors.items():
         mark = "  <- seçildi" if name == result.mapper.name else ""
-        print(f"  {name:28s} {error:6.0f} px  (ekran genişliğinin %{100 * error / width:.1f}'i){mark}")
+        print(f"  {name:46s} {error:6.0f} px  (ekran genişliğinin %{100 * error / width:.1f}'i){mark}")
     for target, predicted in result.checks:
         dx, dy = predicted[0] - target[0], predicted[1] - target[1]
         print(f"  kontrol ({target[0]:5.0f},{target[1]:5.0f}): sapma x {dx:+5.0f}  y {dy:+5.0f}")
