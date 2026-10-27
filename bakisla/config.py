@@ -7,6 +7,7 @@ varsa önce o yüklenir. Değer yoksa veya hatalıysa varsayılan kullanılır.
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Optional
 
 BASE_DIR = Path(__file__).resolve().parent
 ENV_PREFIX = "BAKISLA_"
@@ -69,6 +70,7 @@ class Settings:
     model_path: Path
     data_dir: Path
     sheet_dir: Path
+    calibration_log_dir: Optional[Path]
 
     MIN_DWELL = 0.5
     MAX_DWELL = 4.0
@@ -98,4 +100,6 @@ def load_settings() -> Settings:
         model_path=Path(os.environ.get(ENV_PREFIX + "MODEL_PATH") or model_default),
         data_dir=BASE_DIR / "data",
         sheet_dir=Path(os.environ.get(ENV_PREFIX + "SHEET_DIR") or BASE_DIR / "data" / "notalar"),
+        calibration_log_dir=(BASE_DIR / "kalibrasyon_kayitlari"
+                             if _read_bool("SAVE_CALIBRATION", True) else None),
     )

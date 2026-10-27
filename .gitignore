@@ -17,3 +17,6 @@ desktop.ini
 
 # Test sırasında alınan ekran görüntüleri
 screenshots/
+
+# Yerel kalibrasyon kayıtları (kişisel ölçüm verisi)
+kalibrasyon_kayitlari/

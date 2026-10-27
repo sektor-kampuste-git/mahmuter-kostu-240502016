@@ -50,8 +50,8 @@ class GazeTracker:
             if sample.face_found:
                 self._last_face_time = now
             # Göz kırpılırken iris ölçümü bozulur; o karede son noktayı koru.
-            if sample.face_found and sample.eyes_open and sample.features is not None:
-                raw = self.mapper.predict(sample.features)
+            if sample.face_found and sample.eyes_open and sample.model_input is not None:
+                raw = self.mapper.predict(sample.model_input)
                 if raw is not None:
                     self._point = self.smoother.update(self._clamp(raw))
 
@@ -60,6 +60,11 @@ class GazeTracker:
             self.smoother.reset()
             self._point = None
         return GazeState(point=self._point, face_visible=face_visible)
+
+    def set_mapper(self, mapper: GazeMapper) -> None:
+        """Kalibrasyonda seçilen yeni eşlemeyi kullanmaya başlar."""
+        self.mapper = mapper
+        self.reset()
 
     def reset(self) -> None:
         """Bakış geçmişini temizler (yeniden kalibrasyon için)."""

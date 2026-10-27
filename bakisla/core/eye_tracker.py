@@ -1,7 +1,8 @@
-"""Göz takibi: kameradan yüz noktalarını bulur ve iris konumunu hesaplar.
+"""Göz takibi: kameradan yüz noktalarını bulur, iris konumunu ve baş duruşunu hesaplar.
 
 MediaPipe'ın güncel "Tasks" API'si (FaceLandmarker) kullanılır. Model 478 yüz
-noktası verir; 468-477 arası noktalar iki gözün irisidir.
+noktası verir; 468-477 arası noktalar iki gözün irisidir. Model ayrıca başın
+3B dönüşünü ve konumunu veren bir dönüşüm matrisi de üretir.
 Kamera okuma ve model çalıştırma ayrı bir iş parçacığında (thread) yapılır,
 böylece arayüz donmaz.
 """
@@ -35,7 +36,29 @@ class EyeSample:
     face_found: bool = False
     eyes_open: bool = False
     features: Optional[np.ndarray] = None  # [x, y]: irisin göz içindeki göreli konumu
+    head: Optional[np.ndarray] = None      # [sağa-sola dönüş, yukarı-aşağı eğilme, x konumu, y konumu]
     preview_points: List[Tuple[float, float]] = field(default_factory=list)
+
+    @property
+    def model_input(self) -> Optional[np.ndarray]:
+        """Kalibrasyon modelinin girdisi: 2 göz özelliği + 4 baş özelliği (6 sayı)."""
+        if self.features is None:
+            return None
+        head = self.head if self.head is not None else np.zeros(4)
+        return np.concatenate([self.features, head])
+
+
+def head_pose(matrix) -> Optional[np.ndarray]:
+    """MediaPipe'ın 4x4 dönüşüm matrisinden baş açılarını (radyan) ve konumunu (cm) çıkarır."""
+    if matrix is None:
+        return None
+    m = np.asarray(matrix, dtype=np.float64)
+    if m.shape != (4, 4):
+        return None
+    rotation = m[:3, :3]
+    yaw = float(np.arctan2(rotation[0, 2], rotation[2, 2]))      # sağa-sola dönüş
+    pitch = float(np.arcsin(np.clip(-rotation[1, 2], -1.0, 1.0)))  # yukarı-aşağı eğilme
+    return np.array([yaw, pitch, m[0, 3], m[1, 3]])
 
 
 def _eye_features(points: np.ndarray, eye: tuple) -> Optional[Tuple[float, float, float]]:
@@ -59,9 +82,10 @@ def _eye_features(points: np.ndarray, eye: tuple) -> Optional[Tuple[float, float
     return feature_x, feature_y, openness
 
 
-def extract_sample(landmarks, frame_w: int, frame_h: int, frame_id: int) -> EyeSample:
-    """MediaPipe yüz noktalarından EyeSample oluşturur."""
+def extract_sample(landmarks, frame_w: int, frame_h: int, frame_id: int, matrix=None) -> EyeSample:
+    """MediaPipe yüz noktalarından (ve varsa baş dönüşüm matrisinden) EyeSample oluşturur."""
     sample = EyeSample(frame_id=frame_id, timestamp=time.monotonic(), face_found=True)
+    sample.head = head_pose(matrix)
     points = np.array([(lm.x * frame_w, lm.y * frame_h) for lm in landmarks], dtype=np.float64)
     if len(points) < 478:
         # Model iris noktalarını vermediyse kullanılamaz.
@@ -99,20 +123,22 @@ class FaceLandmarkDetector:
             min_face_detection_confidence=0.5,
             min_face_presence_confidence=0.5,
             min_tracking_confidence=0.5,
+            output_facial_transformation_matrixes=True,  # baş duruşu için
         )
         self._landmarker = vision.FaceLandmarker.create_from_options(options)
         self._last_timestamp = -1
 
     def detect(self, rgb_frame: np.ndarray):
-        """RGB karede yüz arar; bulursa ilk yüzün noktalarını, yoksa None döner."""
+        """RGB karede yüz arar. (yüz noktaları, baş matrisi) döner; yüz yoksa (None, None)."""
         # Video modunda zaman damgası her karede artmak zorunda.
         timestamp = max(int(time.monotonic() * 1000), self._last_timestamp + 1)
         self._last_timestamp = timestamp
         image = self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=rgb_frame)
         result = self._landmarker.detect_for_video(image, timestamp)
         if not result.face_landmarks:
-            return None
-        return result.face_landmarks[0]
+            return None, None
+        matrices = result.facial_transformation_matrixes
+        return result.face_landmarks[0], (matrices[0] if matrices else None)
 
     def close(self) -> None:
         """Modeli kapatıp belleği serbest bırakır."""
@@ -209,14 +235,14 @@ class EyeTracker:
         height, width = frame.shape[:2]
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         try:
-            landmarks = detector.detect(rgb)
+            landmarks, matrix = detector.detect(rgb)
         except Exception:
-            landmarks = None  # Tek bir karede hata olursa programı durdurma.
+            landmarks, matrix = None, None  # Tek bir karede hata olursa programı durdurma.
 
         if landmarks is None:
             sample = EyeSample(frame_id=frame_id, timestamp=time.monotonic())
         else:
-            sample = extract_sample(landmarks, width, height, frame_id)
+            sample = extract_sample(landmarks, width, height, frame_id, matrix)
 
         preview = self._make_preview(rgb, sample)
         with self._lock:
