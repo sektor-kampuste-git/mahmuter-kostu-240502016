@@ -37,15 +37,17 @@ class EyeSample:
     eyes_open: bool = False
     features: Optional[np.ndarray] = None  # [x, y]: irisin göz içindeki göreli konumu
     head: Optional[np.ndarray] = None      # [sağa-sola dönüş, yukarı-aşağı eğilme, x konumu, y konumu]
+    lids: Optional[np.ndarray] = None      # [göz açıklığı, üst kapağın konumu]: dikey bakış ipucu
     preview_points: List[Tuple[float, float]] = field(default_factory=list)
 
     @property
     def model_input(self) -> Optional[np.ndarray]:
-        """Kalibrasyon modelinin girdisi: 2 göz özelliği + 4 baş özelliği (6 sayı)."""
+        """Kalibrasyon modelinin girdisi: 2 iris + 4 baş + 2 göz kapağı özelliği (8 sayı)."""
         if self.features is None:
             return None
         head = self.head if self.head is not None else np.zeros(4)
-        return np.concatenate([self.features, head])
+        lids = self.lids if self.lids is not None else np.zeros(2)
+        return np.concatenate([self.features, head, lids])
 
 
 def head_pose(matrix) -> Optional[np.ndarray]:
@@ -61,8 +63,13 @@ def head_pose(matrix) -> Optional[np.ndarray]:
     return np.array([yaw, pitch, m[0, 3], m[1, 3]])
 
 
-def _eye_features(points: np.ndarray, eye: tuple) -> Optional[Tuple[float, float, float]]:
-    """Bir göz için irisin göreli (x, y) konumunu ve göz açıklığını hesaplar."""
+def _eye_features(points: np.ndarray, eye: tuple) -> Optional[Tuple[float, float, float, float]]:
+    """Bir göz için irisin göreli (x, y) konumunu, göz açıklığını ve üst kapağın yerini hesaplar.
+
+    İrisin dikey hareketi küçüktür ve göz kapakları irisi kısmen örter. Ama göz aşağı
+    bakınca üst kapak da iner, yukarı bakınca kalkar. Bu yüzden kapakların konumu
+    dikey bakış için ek bir ipucu verir.
+    """
     left_corner, right_corner, top, bottom, iris_ids = eye
     p1 = points[left_corner]
     p2 = points[right_corner]
@@ -79,7 +86,8 @@ def _eye_features(points: np.ndarray, eye: tuple) -> Optional[Tuple[float, float
     feature_x = float(relative @ unit_x) / width
     feature_y = float(relative @ unit_y) / width
     openness = float(np.linalg.norm(points[bottom] - points[top])) / width
-    return feature_x, feature_y, openness
+    upper_lid = float((points[top] - (p1 + p2) / 2.0) @ unit_y) / width
+    return feature_x, feature_y, openness, upper_lid
 
 
 def extract_sample(landmarks, frame_w: int, frame_h: int, frame_id: int, matrix=None) -> EyeSample:
@@ -98,6 +106,7 @@ def extract_sample(landmarks, frame_w: int, frame_h: int, frame_id: int, matrix=
         return sample
 
     sample.features = np.array([(right[0] + left[0]) / 2.0, (right[1] + left[1]) / 2.0])
+    sample.lids = np.array([(right[2] + left[2]) / 2.0, (right[3] + left[3]) / 2.0])
     sample.eyes_open = min(right[2], left[2]) > BLINK_THRESHOLD
     sample.preview_points = [tuple(points[i]) for i in (33, 133, 362, 263, 468, 473)]
     return sample

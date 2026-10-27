@@ -1,18 +1,26 @@
-"""İris konumunu (ve baş duruşunu) ekran koordinatına çeviren eşleme.
+"""Göz özelliklerini ekran koordinatına çeviren eşleme.
 
 Temel model 2. dereceden bir polinomdur (x, y: irisin göz içindeki konumu):
 
-    ekran_x = a0 + a1*x + a2*y + a3*x*y + a4*x^2 + a5*y^2 (+ baş terimleri)
-    ekran_y = b0 + b1*x + b2*y + b3*x*y + b4*x^2 + b5*y^2 (+ baş terimleri)
+    ekran_x = a0 + a1*x + a2*y + a3*x*y + a4*x^2 (+ ek terimler)
+    ekran_y = b0 + b1*x + b2*y + b3*x*y + b4*x^2 (+ ek terimler)
 
-Baş biraz dönünce veya kayınca, göz aynı yerde dursa bile bakılan nokta değişir.
-Bunu düzeltmek için modele baş özellikleri doğrusal terim olarak eklenebilir:
-    - 2 terim: başın sağa-sola dönüşü ve yukarı-aşağı eğilmesi
-    - 4 terim: bunlara ek olarak başın kameraya göre x ve y konumu
+y^2 terimi bilerek yok: irisin dikey hareketi yatayın yaklaşık beşte biri kadar
+küçük olduğu için y^2 gerçek bir eğriliği değil gürültüyü öğreniyordu. Kullanıcı
+verisiyle yapılan karşılaştırmada bu terimi çıkarmak hatayı azalttı.
 
-Hangi modelin daha iyi olduğu kişiden kişiye değişir. Bu yüzden kalibrasyonda üçü de
-denenir, eğitimde kullanılmayan kontrol noktalarında en az hata yapan seçilir
-(fit_calibration). Katsayılar NumPy ile ridge (cezalı) en küçük kareler yöntemiyle bulunur.
+Modele isteğe bağlı iki grup doğrusal terim eklenebilir:
+    - Baş terimleri: başın sağa-sola dönüşü ve yukarı-aşağı eğilmesi. Göz aynı yerde dursa
+      bile baş dönünce bakılan nokta değişir.
+    - Göz kapağı terimleri: göz açıklığı ve üst kapağın konumu. İrisin dikey hareketi küçük
+      olduğu için kapaklar dikey bakışa ek ipucu verir.
+
+Hangi modelin iyi olduğu kişiye ve oturuşa göre değişir. Bu yüzden kalibrasyonda adaylar
+denenir ve kişinin kendi verisinde en az hata yapan seçilir (fit_calibration).
+Katsayılar NumPy ile ridge (cezalı) en küçük kareler yöntemiyle bulunur.
+
+Model girdisi her örnek için 8 sayıdır:
+    [iris_x, iris_y, baş_dönüş, baş_eğilme, baş_x, baş_y, göz_açıklığı, üst_kapak]
 """
 
 from dataclasses import dataclass, field
@@ -20,33 +28,33 @@ from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
 
-HEAD_TERM_OPTIONS = (0, 2, 4)
-MODEL_NAMES = {0: "sadece göz", 2: "göz + baş açısı", 4: "göz + baş açısı + konumu"}
-EYE_PENALTY = 1e-3   # Göz terimleri için küçük ceza
-HEAD_PENALTY = 5e-2  # Baş terimleri daha çok cezalandırılır: gerçekten işe yaramıyorsa küçük kalsın
-OUTLIER_LIMIT = 3.0  # Medyandan bu kadar "MAD" uzaktaki örnekler atılır
+INPUT_SIZE = 8
+HEAD_COLUMNS = (2, 3)  # baş dönüşü ve eğilmesi (baş konumu kaydedilir ama modelde kullanılmaz)
+LID_COLUMNS = (6, 7)   # göz açıklığı ve üst kapak konumu
+
+# Denenecek modeller: (baş terimi kullan, kapak terimi kullan)
+CANDIDATES = ((False, False), (True, False), (False, True), (True, True))
+
+EYE_TERMS = 5         # sabit + x + y + x*y + x^2
+EYE_PENALTY = 1e-3    # İris terimleri için küçük ceza
+EXTRA_PENALTY = 2e-2  # Ek terimler biraz daha cezalandırılır: işe yaramıyorsa küçük kalsın
+OUTLIER_LIMIT = 3.0   # Medyandan bu kadar "MAD" uzaktaki örnekler atılır
 MIN_SAMPLES = 6
 
 
-def _design_matrix(scaled: np.ndarray, head_terms: int) -> np.ndarray:
-    """Ölçeklenmiş özelliklerden polinom + baş terimlerini içeren matrisi oluşturur."""
-    x, y = scaled[:, 0], scaled[:, 1]
-    columns = [np.ones_like(x), x, y, x * y, x * x, y * y]
-    columns += [scaled[:, 2 + i] for i in range(head_terms)]
-    return np.column_stack(columns)
-
-
 class GazeMapper:
-    """Kalibrasyon verisinden öğrenip göz/baş özelliklerinden ekran noktası tahmin eder."""
+    """Kalibrasyon verisinden öğrenip göz özelliklerinden ekran noktası tahmin eder."""
 
-    MIN_POINTS = 6  # 6 polinom katsayısı için en az 6 farklı nokta gerekli
+    MIN_POINTS = 6  # 5 polinom katsayısı + ek terimler için yeterli nokta
 
-    def __init__(self, head_terms: int = 0) -> None:
-        """head_terms: modele eklenecek baş özelliği sayısı (0, 2 veya 4)."""
-        self.head_terms = head_terms
+    def __init__(self, use_head: bool = False, use_lids: bool = False) -> None:
+        """use_head / use_lids: baş ve göz kapağı terimleri modele eklensin mi?"""
+        self.use_head = use_head
+        self.use_lids = use_lids
+        self._extra = list(HEAD_COLUMNS if use_head else ()) + list(LID_COLUMNS if use_lids else ())
         self._coefficients: Optional[np.ndarray] = None
-        self._mean = np.zeros(6)
-        self._std = np.ones(6)
+        self._mean = np.zeros(INPUT_SIZE)
+        self._std = np.ones(INPUT_SIZE)
         self.validation_error_px: Optional[float] = None
 
     @property
@@ -57,11 +65,23 @@ class GazeMapper:
     @property
     def name(self) -> str:
         """Modelin okunabilir adı."""
-        return MODEL_NAMES.get(self.head_terms, f"{self.head_terms} baş terimi")
+        parts = ["göz"]
+        if self.use_head:
+            parts.append("baş")
+        if self.use_lids:
+            parts.append("göz kapağı")
+        return " + ".join(parts) if len(parts) > 1 else "sadece göz"
+
+    def _design(self, scaled: np.ndarray) -> np.ndarray:
+        """Ölçeklenmiş satırlardan polinom ve ek terim sütunlarını oluşturur."""
+        x, y = scaled[:, 0], scaled[:, 1]
+        columns = [np.ones_like(x), x, y, x * y, x * x]
+        columns += [scaled[:, c] for c in self._extra]
+        return np.column_stack(columns)
 
     def fit(self, features: np.ndarray, targets: np.ndarray) -> bool:
-        """Örnek satırlarıyla (N x 6) katsayıları hesaplar. Başarılıysa True döner."""
-        feats = _as_rows(features)
+        """Örnek satırlarıyla (N x 8) katsayıları hesaplar. Başarılıysa True döner."""
+        feats = as_rows(features)
         targs = np.asarray(targets, dtype=np.float64).reshape(-1, 2)
         if len(feats) < self.MIN_POINTS or len(feats) != len(targs):
             return False
@@ -70,11 +90,11 @@ class GazeMapper:
         self._mean = feats.mean(axis=0)
         self._std = feats.std(axis=0)
         self._std[self._std < 1e-9] = 1.0
-        design = _design_matrix((feats - self._mean) / self._std, self.head_terms)
+        design = self._design((feats - self._mean) / self._std)
 
-        # Ceza, örnek sayısıyla orantılı: 20 örnek de 200 örnek de aynı etkide olsun.
+        # Ceza, örnek sayısıyla orantılı: 20 örnek de 400 örnek de aynı etkide olsun.
         penalty = np.full(design.shape[1], EYE_PENALTY)
-        penalty[6:] = HEAD_PENALTY
+        penalty[EYE_TERMS:] = EXTRA_PENALTY
         penalty[0] = 0.0  # sabit terimi cezalandırma
         try:
             self._coefficients = np.linalg.solve(design.T @ design + np.diag(penalty) * len(feats),
@@ -86,8 +106,8 @@ class GazeMapper:
 
     def predict_many(self, features: np.ndarray) -> np.ndarray:
         """Birden çok satır için ekran noktalarını (N x 2) tahmin eder."""
-        scaled = (_as_rows(features) - self._mean) / self._std
-        return _design_matrix(scaled, self.head_terms) @ self._coefficients
+        scaled = (as_rows(features) - self._mean) / self._std
+        return self._design(scaled) @ self._coefficients
 
     def predict(self, feature: Sequence[float]) -> Optional[Tuple[float, float]]:
         """Tek bir örnekten ekran koordinatı (x, y) tahmin eder."""
@@ -102,22 +122,22 @@ class GazeMapper:
         self.validation_error_px = None
 
 
-def _as_rows(features) -> np.ndarray:
-    """Girdiyi 6 sütunlu satırlara çevirir; baş bilgisi yoksa sıfırlarla tamamlar."""
+def as_rows(features) -> np.ndarray:
+    """Girdiyi 8 sütunlu satırlara çevirir; eksik sütunları (eski kayıtlar) sıfırla tamamlar."""
     rows = np.atleast_2d(np.asarray(features, dtype=np.float64))
-    if rows.shape[1] < 6:
-        rows = np.hstack([rows, np.zeros((len(rows), 6 - rows.shape[1]))])
-    return rows[:, :6]
+    if rows.shape[1] < INPUT_SIZE:
+        rows = np.hstack([rows, np.zeros((len(rows), INPUT_SIZE - rows.shape[1]))])
+    return rows[:, :INPUT_SIZE]
 
 
 def remove_outliers(samples: np.ndarray) -> np.ndarray:
-    """Bir noktaya ait örneklerden, göz özelliği medyandan çok uzak olanları atar.
+    """Bir noktaya ait örneklerden, iris özelliği medyandan çok uzak olanları atar.
 
     Bakış noktaya oturmadan önceki kayma veya yarım göz kırpma gibi anlarda
     iris ölçümü sapar. Medyan ve MAD (medyandan mutlak sapmaların medyanı),
     ortalama ve standart sapmanın aksine bu sapmalardan etkilenmez.
     """
-    samples = _as_rows(samples)
+    samples = as_rows(samples)
     if len(samples) < MIN_SAMPLES:
         return samples
     eye = samples[:, :2]
@@ -143,7 +163,7 @@ class CalibrationResult:
 
     mapper: GazeMapper
     error_px: Optional[float]
-    model_errors: dict = field(default_factory=dict)  # model adı -> kontrol hatası
+    model_errors: dict = field(default_factory=dict)  # model adı -> ölçülen hata
     checks: List[Tuple[Tuple[float, float], Tuple[float, float]]] = field(default_factory=list)
 
 
@@ -154,50 +174,63 @@ def _stack(points: List[CalibrationPoint]) -> Tuple[np.ndarray, np.ndarray]:
     return features, targets
 
 
-def _check_error(mapper: GazeMapper, checks: List[CalibrationPoint]):
-    """Kontrol noktalarında ortalama hatayı ve her noktanın tahminini hesaplar."""
-    results = []
-    for point in checks:
+def _corner_indices(points: List[CalibrationPoint]) -> set:
+    """Izgaranın 4 köşe noktasının sırasını bulur."""
+    grid = [(i, p.target) for i, p in enumerate(points) if not p.is_validation]
+    xs = [t[0] for _, t in grid]
+    ys = [t[1] for _, t in grid]
+    return {i for i, t in grid if t[0] in (min(xs), max(xs)) and t[1] in (min(ys), max(ys))}
+
+
+def _leave_one_out(points: List[CalibrationPoint], use_head: bool, use_lids: bool):
+    """Köşeler dışındaki her noktayı dışarıda bırakıp kalanlarla tahmin eder.
+
+    Model o noktayı hiç görmeden tahmin ettiği için gerçek kullanımdaki hatayı yansıtır.
+    Köşeler atlanır: köşe dışarıda kalınca tahmin ekstrapolasyon olur ve hatayı abartır.
+    (ortalama hata, [(hedef, tahmin), ...]) döndürür.
+    """
+    corners = _corner_indices(points)
+    errors, predictions = [], []
+    for i, point in enumerate(points):
+        if i in corners:
+            continue
+        mapper = GazeMapper(use_head, use_lids)
+        train_x, train_y = _stack([p for j, p in enumerate(points) if j != i])
+        if not mapper.fit(train_x, train_y):
+            return None, []
         predicted = np.median(mapper.predict_many(point.samples), axis=0)
-        results.append((point.target, (float(predicted[0]), float(predicted[1]))))
-    errors = [np.hypot(p[0] - t[0], p[1] - t[1]) for t, p in results]
-    return float(np.mean(errors)), results
+        errors.append(float(np.hypot(*(predicted - np.asarray(point.target)))))
+        predictions.append((point, (float(predicted[0]), float(predicted[1]))))
+    return (float(np.mean(errors)) if errors else None), predictions
 
 
 def fit_calibration(points: List[CalibrationPoint]) -> Optional[CalibrationResult]:
-    """Model seçer ve son eşlemeyi kurar. Yeterli veri yoksa None döner.
-
-    1. Her model, sadece ızgara noktalarıyla eğitilir.
-    2. Eğitimde kullanılmayan kontrol noktalarında hatası ölçülür.
-    3. En az hatalı model, bu kez tüm noktalarla yeniden eğitilir.
-    """
+    """Aday modelleri karşılaştırır, en iyisini tüm noktalarla eğitir. Veri yetmezse None döner."""
     points = [CalibrationPoint(p.target, remove_outliers(p.samples), p.is_validation)
               for p in points if len(p.samples) >= MIN_SAMPLES]
-    train = [p for p in points if not p.is_validation]
-    checks = [p for p in points if p.is_validation]
-    if len(train) < GazeMapper.MIN_POINTS:
+    if len(points) < GazeMapper.MIN_POINTS + 1:
         return None
 
-    train_x, train_y = _stack(train)
-    has_head = np.any(np.abs(train_x[:, 2:]) > 1e-9)
-    options = HEAD_TERM_OPTIONS if has_head else (0,)
+    all_x, all_y = _stack(points)
+    has_head = np.any(np.abs(all_x[:, list(HEAD_COLUMNS)]) > 1e-9)
+    has_lids = np.any(np.abs(all_x[:, list(LID_COLUMNS)]) > 1e-9)
 
     best = None
     model_errors = {}
-    if checks:
-        for head_terms in options:
-            mapper = GazeMapper(head_terms)
-            if not mapper.fit(train_x, train_y):
-                continue
-            error, predictions = _check_error(mapper, checks)
-            model_errors[mapper.name] = error
-            if best is None or error < best[1]:
-                best = (head_terms, error, predictions)
+    for use_head, use_lids in CANDIDATES:
+        if (use_head and not has_head) or (use_lids and not has_lids):
+            continue
+        error, predictions = _leave_one_out(points, use_head, use_lids)
+        if error is None:
+            continue
+        model_errors[GazeMapper(use_head, use_lids).name] = error
+        if best is None or error < best[2]:
+            best = (use_head, use_lids, error, predictions)
 
-    head_terms, error, predictions = best if best else (0, None, [])
-    final = GazeMapper(head_terms)
-    all_x, all_y = _stack(points)
+    use_head, use_lids, error, predictions = best if best else (False, False, None, [])
+    final = GazeMapper(use_head, use_lids)
     if not final.fit(all_x, all_y):
         return None
     final.validation_error_px = error
-    return CalibrationResult(final, error, model_errors, predictions)
+    checks = [(p.target, pred) for p, pred in predictions if p.is_validation]
+    return CalibrationResult(final, error, model_errors, checks)
