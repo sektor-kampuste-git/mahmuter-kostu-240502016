@@ -32,7 +32,7 @@ bakisla/
 ├── core/                 Arayüzden bağımsız mantık
 │   ├── camera.py         Webcam açma / kare okuma (OpenCV)
 │   ├── eye_tracker.py    MediaPipe ile yüz noktaları ve iris konumu (ayrı thread)
-│   ├── gaze_mapper.py    İris konumu -> ekran koordinatı (polinom regresyon)
+│   ├── gaze_mapper.py    İris + baş duruşu -> ekran koordinatı (polinom regresyon, model seçimi)
 │   ├── gaze_tracker.py   Bakış takibi: eşleme + yumuşatma + yüz kaybı kontrolü
 │   ├── smoothing.py      Titreme azaltma (medyan + üstel ortalama)
 │   ├── dwell.py          Bakarak seçim zamanlayıcısı
@@ -48,7 +48,7 @@ bakisla/
 ├── screens/              Her ekran ayrı dosyada
 │   ├── base.py           Ortak Screen ve ModeScreen ("Menü" butonu) sınıfları
 │   ├── intro.py          Açılış: kamera önizlemesi ve talimatlar
-│   ├── calibration.py    9 noktalı kalibrasyon
+│   ├── calibration.py    9 noktalı kalibrasyon + 4 kontrol noktası
 │   ├── menu.py           Ana menü
 │   ├── recipe.py         Mod 1: Tarif Asistanı
 │   ├── sheet_music.py    Mod 2: Nota Sayfası Çevirici
@@ -58,7 +58,8 @@ bakisla/
 │   ├── dersler.json      Örnek ders metni (Fotosentez, 5 paragraf)
 │   └── notalar/          Örnek nota sayfaları (3 sayfa PNG)
 ├── tools/
-│   └── ornek_nota_uret.py    Örnek nota sayfalarını üreten araç
+│   ├── ornek_nota_uret.py    Örnek nota sayfalarını üreten araç
+│   └── kalibrasyon_analiz.py Kaydedilen kalibrasyonlarda modelleri karşılaştırır
 ├── models/
 │   └── face_landmarker.task   MediaPipe'ın hazır yüz/iris modeli
 └── docs/
@@ -96,10 +97,13 @@ internet bağlantısı gerekmez.
 
 1. Açılışta kamera görüntünüz ve göz noktalarınız görünür. Yüzünüz 3 saniye
    boyunca algılanınca kalibrasyon kendiliğinden başlar (beklemek istemezseniz Boşluk).
-2. Ekranda sırayla 9 nokta çıkar. Başınızı oynatmadan her noktaya bakın.
-3. Kalibrasyon bitince ana menü açılır. Yeşil daire baktığınız yeri gösterir.
+2. Ekranda sırayla 9 nokta, ardından 4 kontrol noktası çıkar (yaklaşık 28 saniye).
+   Başınızı mümkün olduğunca sabit tutup her noktaya bakın; göz kırpmanız sorun değil.
+3. Sonuç ekranında ortalama sapma ve kontrol noktalarında nereye bakıldığı (halka) ile
+   programın tahmini (dolu nokta) gösterilir. Boşluk ile beklemeden devam edebilirsiniz.
+4. Ardından ana menü açılır. Yeşil daire baktığınız yeri gösterir.
    Bir kutuya bakmaya devam ettikçe halka dolar, dolunca seçim yapılır.
-4. Modlarda sol üstteki **Menü** butonuna 2 saniye bakarak ana menüye dönersiniz.
+5. Modlarda sol üstteki **Menü** butonuna 2 saniye bakarak ana menüye dönersiniz.
 
 | Tuş | İşlev |
 |---|---|
@@ -230,6 +234,7 @@ Ayarlar ortam değişkenlerinden okunur. En kolay yol `.env.example` dosyasını
 | `BAKISLA_READING_WPM` | `180` | Okuma Asistanı'nda dakikada okunan kelime varsayımı |
 | `BAKISLA_SMOOTHING` | `0.25` | Yumuşatma katsayısı; küçük değer daha sakin imleç |
 | `BAKISLA_FULLSCREEN` | `1` | `0` yapılırsa pencere modunda açılır |
+| `BAKISLA_SAVE_CALIBRATION` | `1` | Kalibrasyonun ham sayılarını `kalibrasyon_kayitlari/` klasörüne yazar (görüntü yazılmaz) |
 
 Hatalı bir değer girilirse program çökmez; konsola uyarı yazıp varsayılanı kullanır.
 
@@ -240,7 +245,7 @@ Kamera karesi ──> MediaPipe FaceLandmarker ──> 478 yüz noktası
                                                   │
                      göz köşeleri + iris merkezi ─┘
                                                   │
-                  irisin göz içindeki göreli konumu (x, y)
+       irisin göz içindeki göreli konumu (x, y) + baş duruşu
                                                   │
               kalibrasyonla öğrenilen 2. derece polinom
                                                   │
@@ -264,8 +269,12 @@ Ayrıntılı anlatım: [docs/kod-aciklamasi.md](docs/kod-aciklamasi.md)
 - **Gözlük:** Gözlükteki ışık yansıması irisi kapatabilir. Ekranın parlaklığını biraz kısmak
   veya başı hafifçe aşağı eğmek yansımayı azaltır. Gerekirse gözlüksüz kalibre edip gözlüksüz kullanın;
   kalibrasyon ve kullanım aynı koşulda olmalı.
-- **Kalibrasyon:** Noktaya gerçekten odaklanın, nokta küçülürken gözünüzü kırpmamaya çalışın.
-  Sonuç ekranında kalite "zayıf" çıkarsa tekrar deneyin.
+- **Kalibrasyon:** Noktanın ortasındaki küçük beyaz noktaya odaklanın. Sonuç ekranında
+  tahminler hep aynı yöne kayıyorsa (ör. hepsi yukarıda) kamera açısını veya oturuşunuzu
+  düzeltip `C` ile tekrar deneyin.
+- **Kalibrasyon kayıtları:** `python tools/kalibrasyon_analiz.py` komutu kayıtlı kalibrasyonlarda
+  her modelin hatasını yazdırır. Hangi koşulda (ışık, gözlük, mesafe) daha iyi sonuç aldığınızı
+  karşılaştırmak için kullanabilirsiniz.
 - **Seçim süresi:** Yanlışlıkla seçim oluyorsa `+` ile süreyi uzatın, çok yavaş geliyorsa `-` ile kısaltın.
 
 ## Bilinen sınırlamalar

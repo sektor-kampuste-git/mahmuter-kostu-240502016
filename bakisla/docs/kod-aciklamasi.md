@@ -50,41 +50,94 @@ Böylece:
 İki gözün değerlerinin ortalaması alınır. Göz kapakları arasındaki mesafe çok küçükse
 göz kırpılıyor kabul edilir ve o kare kullanılmaz.
 
+Her örnekte ayrıca başın duruşu da saklanır (`head_pose`), bkz. 4. bölüm. Kameranın
+çözünürlüğünü 1280x720'ye çıkarmak denendi ama bu kamerada hız saniyede 28 kareden 10 kareye
+düştüğü için 640x480'de kalındı.
+
 ## 4. Kalibrasyon matematiği: `core/gaze_mapper.py`
 
 İris konumu (x, y) ile ekran koordinatı arasındaki ilişki doğrusal değil. Bu yüzden
 2. dereceden bir polinom kullanılıyor:
 
 ```
-ekran_x = a0 + a1·x + a2·y + a3·x·y + a4·x² + a5·y²
-ekran_y = b0 + b1·x + b2·y + b3·x·y + b4·x² + b5·y²
+ekran_x = a0 + a1·x + a2·y + a3·x·y + a4·x² + a5·y²  (+ baş terimleri)
+ekran_y = b0 + b1·x + b2·y + b3·x·y + b4·x² + b5·y²  (+ baş terimleri)
 ```
 
-- 9 kalibrasyon noktası var, bilinmeyen katsayı sayısı 6. Denklem sayısı bilinmeyenden
-  fazla olduğu için **en küçük kareler** yöntemiyle en uygun katsayılar bulunur.
-- NumPy ile: `katsayılar = (Aᵀ·A + λ·I)⁻¹ · Aᵀ · hedefler`
-- `λ` küçük bir ceza terimi (ridge). Az veriyle çalışırken katsayıların aşırı büyüyüp
+- Katsayılar **en küçük kareler** yöntemiyle bulunur. NumPy ile:
+  `katsayılar = (Aᵀ·A + λ·I)⁻¹ · Aᵀ · hedefler`
+- `λ` bir ceza terimi (ridge). Az veriyle çalışırken katsayıların aşırı büyüyüp
   noktalar arasında saçma tahminler yapmasını engeller.
 - Hesaplamadan önce özellikler ortalaması 0, standart sapması 1 olacak şekilde ölçeklenir.
 
-**Kalite ölçümü** (`leave_one_out_error`): Her nokta sırayla dışarıda bırakılır, kalan 8
-noktayla model kurulur ve dışarıdaki nokta tahmin edilir. Bu hataların ortalaması,
-modelin görmediği bir noktada ne kadar sapacağını gösterir.
+### Baş duruşu düzeltmesi
+
+Göz aynı yerde dursa bile baş birkaç derece dönünce bakılan nokta değişir. İlk sürümde
+model bunu bilmiyordu; kullanıcı başını biraz oynattığında hata büyüyordu.
+MediaPipe her karede başın 3B dönüşüm matrisini de veriyor (`eye_tracker.head_pose`).
+Bundan 4 sayı çıkarılıyor: sağa-sola dönüş, yukarı-aşağı eğilme ve başın x, y konumu.
+Bunlar modele **doğrusal terim** olarak eklenebiliyor. Baş terimleri göz terimlerinden
+daha çok cezalandırılıyor; gerçekten işe yaramıyorlarsa katsayıları küçük kalıyor.
+
+### Model seçimi ve hata ölçümü (`fit_calibration`)
+
+Üç model deneniyor: **sadece göz** (6 katsayı), **göz + baş açısı** (8), **göz + baş açısı + konumu** (10).
+Hangisinin iyi olduğu kişiye ve oturuşa göre değişiyor, bu yüzden seçimi veri yapıyor:
+
+1. Her model sadece 9 ızgara noktasıyla eğitilir.
+2. Eğitimde hiç kullanılmamış 4 **kontrol noktasında** hatası ölçülür.
+3. En az hata yapan model seçilir ve bu kez 13 noktanın hepsiyle yeniden eğitilir.
+
+Ekranda gösterilen sapma, 2. adımdaki kontrol hatasıdır: modelin görmediği yerlerde
+gerçekte ne kadar yanıldığını gösterir.
+
+> İlk sürümde hata, "bir noktayı dışarıda bırakıp kalan 8'le tahmin et" yöntemiyle ölçülüyordu.
+> Bu yöntemde köşe noktası dışarıda kalınca model onu tahmin edemiyor, tahmini dışarı taşıyor
+> (ekstrapolasyon). Bu yüzden hata gerçekte olduğundan büyük görünüyordu. Kontrol noktaları ızgaranın
+> içinde olduğu için daha doğru bir ölçüm veriyor.
+
+### Aykırı örnek temizleme (`remove_outliers`)
+
+Bir noktada toplanan ~20 örnekten bazıları, göz noktaya oturmadan önceki kaymadan veya yarım
+göz kırpmadan dolayı sapıyor. Her nokta için iris değerlerinin **medyanı** ve **MAD**'ı
+(medyandan mutlak sapmaların medyanı) hesaplanıyor; medyandan 3 MAD'dan uzak örnekler atılıyor.
+Ortalama ve standart sapma bu sapmalardan etkilenirken medyan ve MAD etkilenmez.
+
+### Sonuçlar (simülasyon)
+
+`tools/kalibrasyon_analiz.py` ve sentetik kullanıcı verisiyle yapılan karşılaştırmada
+(1920x1080 ekran, 20 deneme ortalaması):
+
+| Baş hareketi | Eski yöntem | Yeni yöntem |
+|---|---|---|
+| Yok | 63 px | 64 px |
+| Az | 110 px | 88 px |
+| Belirgin | 253 px | 111 px |
+
+Baş sabitken iki yöntem aynı; baş oynadıkça yeni yöntemin farkı büyüyor.
 
 ## 5. Kalibrasyon ekranı: `screens/calibration.py`
 
+9 eğitim noktası (3x3 ızgara) ve ardından ızgaranın arasına düşen 4 kontrol noktası gösterilir.
 Her nokta için üç aşama vardır:
 
 | Aşama | Süre | Ne olur |
 |---|---|---|
-| Hareket | 0.7 sn | Nokta bir önceki yerden yenisine kayar, göz onu takip eder |
-| Bekleme | 0.5 sn | Göz yeni noktaya oturur, bu sırada veri alınmaz |
-| Kayıt | 1.3 sn | Nokta küçülürken iris konumları kaydedilir |
+| Hareket | 0.6 sn | Nokta bir önceki yerden yenisine kayar, göz onu takip eder |
+| Bekleme | 0.45 sn | Göz yeni noktaya oturur, bu sırada veri alınmaz |
+| Kayıt | 1.1 sn | Nokta küçülürken iris ve baş bilgisi kaydedilir |
 
 - Yüz kaybolursa süre durur, yüz geri gelince kaldığı yerden devam eder.
-- Bir noktada yeterli örnek yoksa (ör. sürekli göz kırpıldıysa) o noktada biraz daha beklenir.
-- Her noktanın örneklerinin **medyanı** alınır. Ortalama yerine medyan kullanmak,
-  arada olan göz kırpma veya ani bakış kaymalarının sonucu bozmasını önler.
+- Göz kırpılan kareler zaten atıldığı için kullanıcı rahatça göz kırpabilir; ekranda bu yazıyor.
+  Gözünü kırpmamaya zorlamak kalibrasyonu yorucu yapıyordu.
+- Bir noktada yeterli örnek yoksa o noktada biraz daha beklenir.
+- **Sonuç ekranı:** Kontrol noktalarında bakılması istenen yer (halka) ile programın tahmini
+  (dolu nokta) çizgiyle birleştirilerek gösterilir. Kullanıcı hatanın hangi yönde olduğunu görür
+  (ör. hep yukarı kayıyorsa kamera açısı sorunludur).
+- **Kayıt:** Her kalibrasyonun ham sayıları `kalibrasyon_kayitlari/` klasörüne JSON olarak yazılır
+  (görüntü kaydedilmez, klasör `.gitignore`'da). `tools/kalibrasyon_analiz.py` bu kayıtlarla modelleri
+  yeniden karşılaştırır; kalibrasyon kodu değiştiğinde kimsenin tekrar kalibrasyon yapmasına gerek kalmadan
+  yeni kodun daha iyi olup olmadığı ölçülebilir.
 
 ## 6. Bakış takibi ve yumuşatma: `core/gaze_tracker.py`, `core/smoothing.py`
 
