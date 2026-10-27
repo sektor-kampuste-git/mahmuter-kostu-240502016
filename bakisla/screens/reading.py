@@ -62,7 +62,7 @@ class ReadingScreen(ModeScreen):
             GazeButton(rect, lesson.title, f"{lesson.subtitle} · {len(lesson.paragraphs)} paragraf".strip(" ·"))
             for rect, lesson in zip(rects, self.lessons)
         ]
-        self.buttons.extend([self.prev_button, self.next_button, self.restart_button, *self.lesson_buttons])
+        self.add_buttons(self.prev_button, self.next_button, self.restart_button, *self.lesson_buttons)
 
         # Metin sütunu ve sağdaki yardım butonu sütunu
         self.column = pygame.Rect(int(width * 0.18), fonts.px(170), int(width * 0.50), 0)
@@ -111,7 +111,7 @@ class ReadingScreen(ModeScreen):
             height = min(slot.height, fonts.px(120))
             rect = pygame.Rect(self.help_left, slot.centery - height // 2, self.help_width, height)
             self.help_buttons.append(GazeButton(rect, HELP_LABEL))
-        self.buttons.extend(self.help_buttons)
+        self.add_buttons(*self.help_buttons)
         self.page = 0
         self._set_state(self.READ)
 

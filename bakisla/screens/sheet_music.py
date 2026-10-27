@@ -50,7 +50,7 @@ class SheetMusicScreen(ModeScreen):
                                     "Önceki", dwell_seconds=dwell)
         self.next_zone = GazeButton(pygame.Rect(width - margin - zone_w, height - margin - zone_h,
                                                 zone_w, zone_h), "Sonraki", dwell_seconds=dwell)
-        self.buttons.extend([self.prev_zone, self.next_zone])
+        self.add_buttons(self.prev_zone, self.next_zone)
 
         # Sayfa alanı: köşe bölgelerine ve menü butonuna çakışmayacak orta şerit.
         side = margin + zone_w + fonts.px(24)

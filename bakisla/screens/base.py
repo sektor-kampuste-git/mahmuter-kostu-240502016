@@ -26,6 +26,13 @@ class Screen:
         self.app = app
         self.buttons: List[GazeButton] = []
 
+    def add_buttons(self, *buttons: GazeButton) -> None:
+        """Butonları ekrana ekler; kenara yakın olanların algılama alanını kenara uzatır."""
+        reach = self.app.fonts.px(60)
+        for button in buttons:
+            button.extend_to_screen_edges(self.app.screen_size, reach)
+            self.buttons.append(button)
+
     def on_enter(self, **kwargs) -> None:
         """Ekran açıldığında çağrılır. Butonlar, bakış çekilene kadar kilitlenir."""
         for button in self.buttons:
@@ -58,11 +65,11 @@ class ModeScreen(Screen):
         super().__init__(app)
         fonts = app.fonts
         self.menu_button = GazeButton(
-            pygame.Rect(fonts.px(24), fonts.px(24), fonts.px(190), fonts.px(90)),
+            pygame.Rect(fonts.px(24), fonts.px(24), fonts.px(230), fonts.px(110)),
             "Menü",
             dwell_seconds=app.settings.menu_dwell_seconds,
         )
-        self.buttons.append(self.menu_button)
+        self.add_buttons(self.menu_button)
 
     def update(self, dt: float, gaze: Optional[Point]) -> None:
         """Menü butonunu kontrol eder, sonra moda özel güncellemeyi çağırır."""

@@ -115,6 +115,21 @@ class GazeButton:
         self.caption = ""      # Etiketin altındaki küçük açıklama satırı
         self.warning = False   # True ise buton uyarı renginde çizilir
 
+    def extend_to_screen_edges(self, screen_size: Tuple[int, int], reach: int) -> None:
+        """Ekran kenarına yakın butonun algılama alanını kenara kadar uzatır.
+
+        Kullanıcı ekranın dışına doğru bakınca bakış noktası ekranın kenarına sabitlenir.
+        Kenardaki butonun algılama alanı kenara kadar uzanırsa bu bakış da butonu seçer;
+        böylece köşe butonları küçük görünse de kolayca hedeflenir.
+        """
+        width, height = screen_size
+        r = self.hit_rect
+        left = 0 if r.left <= reach else r.left
+        top = 0 if r.top <= reach else r.top
+        right = width if width - r.right <= reach else r.right
+        bottom = height if height - r.bottom <= reach else r.bottom
+        self.hit_rect = pygame.Rect(left, top, right - left, bottom - top)
+
     @property
     def progress(self) -> float:
         """Seçim ilerlemesi (0-1)."""

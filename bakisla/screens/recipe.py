@@ -55,7 +55,7 @@ class RecipeScreen(ModeScreen):
         self.timer_button = GazeButton(
             pygame.Rect(width - margin - timer_w, margin, timer_w, fonts.px(110)), "Zamanlayıcı")
         self.recipe_buttons = self._build_recipe_buttons()
-        self.buttons.extend([self.prev_button, self.next_button, self.timer_button, *self.recipe_buttons])
+        self.add_buttons(self.prev_button, self.next_button, self.timer_button, *self.recipe_buttons)
 
         self.timer = CountdownTimer()
         self._alarm_until = 0.0

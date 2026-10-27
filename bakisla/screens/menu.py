@@ -34,7 +34,7 @@ class MenuScreen(Screen):
         for i, (screen_name, title, description) in enumerate(MODES):
             rect = pygame.Rect(side + i * (box_w + gap), top, box_w, box_h)
             button = GazeButton(rect, title, description)
-            self.buttons.append(button)
+            self.add_buttons(button)
             self._targets.append((button, screen_name))
 
     def update(self, dt: float, gaze: Optional[Point]) -> None:

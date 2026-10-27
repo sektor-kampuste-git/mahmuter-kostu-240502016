@@ -30,8 +30,10 @@ SETTLE_SECONDS = 0.45
 COLLECT_SECONDS = 1.1
 MIN_SAMPLES_PER_POINT = 10
 RESULT_SECONDS = 5.0
-GRID_X = (0.08, 0.5, 0.92)
-GRID_Y = (0.10, 0.5, 0.90)
+# Noktalar ekran kenarına yakın: köşedeki butonlar (Menü, sayfa çevirme) kalibre edilen
+# alanın içinde kalsın, model oraları tahmin ederken alanın dışına taşmasın.
+GRID_X = (0.05, 0.5, 0.95)
+GRID_Y = (0.06, 0.5, 0.94)
 CHECK_X = (0.29, 0.71)
 CHECK_Y = (0.30, 0.70)
 
