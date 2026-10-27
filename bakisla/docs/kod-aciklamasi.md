@@ -57,11 +57,11 @@ düştüğü için 640x480'de kalındı.
 ## 4. Kalibrasyon matematiği: `core/gaze_mapper.py`
 
 İris konumu (x, y) ile ekran koordinatı arasındaki ilişki doğrusal değil. Bu yüzden
-2. dereceden bir polinom kullanılıyor:
+2. dereceden bir polinom kullanılıyor. Her eksen için ayrı bir denklem var:
 
 ```
-ekran_x = a0 + a1·x + a2·y + a3·x·y + a4·x²  (+ ek terimler)
-ekran_y = b0 + b1·x + b2·y + b3·x·y + b4·x²  (+ ek terimler)
+ekran_x = a0 + a1·x + a2·y + a3·x·y + a4·x² + a5·baş_dönüşü
+ekran_y = b0 + b1·x + b2·y + b3·x·y + b4·x² + b5·göz_açıklığı + b6·üst_kapak
 ```
 
 - Katsayılar **en küçük kareler** yöntemiyle bulunur. NumPy ile:
@@ -73,32 +73,31 @@ ekran_y = b0 + b1·x + b2·y + b3·x·y + b4·x²  (+ ek terimler)
   (kayıtlarda noktalar arası standart sapma x için 0.057, y için 0.011). Bu kadar zayıf bir
   sinyalde y² terimi gerçek bir eğriliği değil gürültüyü öğreniyordu (aşağıdaki tabloya bakın).
 
-### Ek terimler: baş ve göz kapağı
+### Ek terimler: yatayda baş, dikeyde göz kapağı
 
-Modele iki grup doğrusal terim eklenebiliyor:
+- **Yatay denklemde baş dönüşü:** Göz aynı yerde dursa bile baş birkaç derece sağa-sola dönünce
+  bakılan nokta kayar. MediaPipe her karede başın 3B dönüşüm matrisini veriyor
+  (`eye_tracker.head_pose`); buradan başın sağa-sola dönüş açısı alınıyor.
+- **Dikey denklemde göz kapağı:** Göz aşağı bakınca üst kapak da iner, yukarı bakınca kalkar.
+  İrisin dikey hareketi küçük olduğu için üst kapağın konumu ve gözün açıklığı dikey bakışa
+  güçlü bir ek ipucu veriyor (`eye_tracker._eye_features`).
 
-- **Baş:** Göz aynı yerde dursa bile baş birkaç derece dönünce bakılan nokta değişir.
-  MediaPipe her karede başın 3B dönüşüm matrisini veriyor (`eye_tracker.head_pose`);
-  buradan başın sağa-sola dönüşü ve yukarı-aşağı eğilmesi alınıyor.
-- **Göz kapağı:** Göz aşağı bakınca üst kapak da iner, yukarı bakınca kalkar. İrisin dikey
-  hareketi küçük olduğu için kapağın konumu ve gözün açıklığı dikey bakışa ek ipucu veriyor.
-
-Ek terimler iris terimlerinden daha çok cezalandırılıyor; gerçekten işe yaramıyorlarsa
+Her eksene sadece ona yararlı terimleri vermek, gereksiz terimlerin gürültü öğrenmesini engelliyor.
+Ek terimler iris terimlerinden biraz daha çok cezalandırılıyor; işe yaramadıkları bir kalibrasyonda
 katsayıları küçük kalıyor.
 
-### Model seçimi (`fit_calibration`)
-
-Dört aday var: **sadece göz**, **göz + baş**, **göz + göz kapağı**, **göz + baş + göz kapağı**.
-Hangisinin iyi olduğu kişiye ve oturuşa göre değiştiği için seçimi kişinin kendi verisi yapıyor:
+### Hata ölçümü ve güvenlik kontrolü (`fit_calibration`)
 
 1. Köşeler dışındaki her nokta (9 nokta) sırayla dışarıda bırakılır.
 2. Model kalan 12 noktayla eğitilir ve dışarıdaki noktayı hiç görmeden tahmin eder.
-3. Bu 9 tahminin ortalama hatası modelin puanıdır; en düşük puanlı model seçilir
-   ve 13 noktanın hepsiyle yeniden eğitilir.
+3. Bu 9 tahminin ortalama hatası ekranda "ortalama sapma" olarak gösterilir.
 
-Köşeler atlanıyor çünkü köşe dışarıda kalınca model onu ancak tahmini dışarı taşıyarak (ekstrapolasyon)
-bulabiliyor ve bu hatayı abartıyor. İlk sürümde puan sadece 4 kontrol noktasından hesaplanıyordu;
-9 noktaya bakmak daha kararlı bir ölçüm veriyor.
+Köşeler atlanıyor çünkü köşe dışarıda kalınca model onu ancak tahmini dışarı taşıyarak
+(ekstrapolasyon) bulabiliyor ve bu hatayı abartıyor.
+
+Aynı ölçüm "sadece göz" modeli için de yapılıyor. Baş veya kapak ölçümü bir kalibrasyonda bozuk
+gelirse (ör. kötü ışık) daha basit model daha iyi çıkar ve o kullanılır. Kullanıcı kayıtlarında
+bu hiç olmadı; tam model her seferinde en az onun kadar iyiydi.
 
 ### Aykırı örnek temizleme (`remove_outliers`)
 
@@ -122,10 +121,30 @@ Kayıtlardan çıkan diğer sonuçlar:
 - Bir noktaya bakarken örneklerin titremesi küçük (yatayda ~17 px, dikeyde ~34 px). Hatanın asıl
   kaynağı titreme değil, modelin dikey bakışı yeterince ayırt edememesi.
 - Hata çoğunlukla dikeyde (kontrol noktalarında 300 px'e kadar), yatayda genelde 100 px'in altında.
-  Göz kapağı terimleri bu yüzden eklendi; bu eski kayıtlarda kapak verisi olmadığı için etkileri
-  yeni kalibrasyon kayıtlarıyla ölçülecek.
+  Göz kapağı terimleri bu yüzden eklendi.
 - 3. derece terimler bir kayıtta çok iyi, diğerinde kötü sonuç verdi; bu, az noktayla aşırı
   uyum (overfitting) işaretidir. Bu yüzden kullanılmadı.
+
+**Göz kapağı terimlerinin etkisi.** Kapak verisi de içeren 6 yeni kalibrasyon kaydında
+(aynı ölçüm, ortalama hata):
+
+| Model | Ortalama | Medyan | Yatay hata | Dikey hata |
+|---|---|---|---|---|
+| Sadece göz | 245 px | 240 px | 108 px | 200 px |
+| Göz + iki kapak özelliği (iki eksende) | 171 px | 156 px | 103 px | 111 px |
+| Kapak sadece dikeyde | 173 px | 167 px | 108 px | 111 px |
+| Sadece üst kapak, dikeyde | 179 px | 173 px | 108 px | 120 px |
+| Sadece göz açıklığı, dikeyde | 179 px | 169 px | 108 px | 119 px |
+| **Yatayda baş dönüşü + dikeyde iki kapak özelliği (şimdiki)** | **159 px** | **146 px** | **92 px** | **111 px** |
+
+- Göz kapağı özellikleri dikey hatayı neredeyse yarıya indirdi (200 → 111 px).
+- İki kapak özelliği birlikte, tek başına herhangi birinden daha iyi.
+- Şimdiki model 6 kaydın 6'sında da "sadece göz" modelinden iyi
+  (308→268, 161→97, 171→147, 163→161, 324→137, 343→144 px).
+- Bir kayıtta (308→268 px) bütün modeller kötüydü. O kayıtta noktalar arasındaki iris farkı, nokta
+  içindeki titremenin sadece 4-8 katıydı (iyi kayıtlarda 11-26 katı). Bu, ışık veya oturuş gibi
+  koşulların kötü olduğunu gösteriyor; böyle bir durumda sonuç ekranı "zayıf" der ve yeniden
+  kalibrasyon önerir.
 
 ## 5. Kalibrasyon ekranı: `screens/calibration.py`
 

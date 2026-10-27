@@ -32,7 +32,7 @@ bakisla/
 ├── core/                 Arayüzden bağımsız mantık
 │   ├── camera.py         Webcam açma / kare okuma (OpenCV)
 │   ├── eye_tracker.py    MediaPipe ile yüz noktaları ve iris konumu (ayrı thread)
-│   ├── gaze_mapper.py    İris + baş duruşu -> ekran koordinatı (polinom regresyon, model seçimi)
+│   ├── gaze_mapper.py    İris + baş dönüşü + göz kapağı -> ekran koordinatı (polinom regresyon)
 │   ├── gaze_tracker.py   Bakış takibi: eşleme + yumuşatma + yüz kaybı kontrolü
 │   ├── smoothing.py      Titreme azaltma (medyan + üstel ortalama)
 │   ├── dwell.py          Bakarak seçim zamanlayıcısı
@@ -283,7 +283,7 @@ Ayrıntılı anlatım: [docs/kod-aciklamasi.md](docs/kod-aciklamasi.md)
   Bu yüzden arayüzde büyük butonlar ve ekran kenarları kullanılır.
 - Yatay doğruluk dikeyden daha iyidir: irisin dikey hareketi yatayın yaklaşık beşte biri kadardır
   ve göz kapakları irisi kısmen örter. Bu yüzden model, dikey bakış için göz kapağının konumunu da
-  kullanabilir (kalibrasyonda işe yararsa otomatik seçilir).
+  kullanır; kayıtlarda bu, dikey hatayı yaklaşık yarıya indirdi.
 - Ekran kenarındaki butonlar (Menü, sayfa çevirme, zamanlayıcı) ekranın biraz dışına bakıldığında da
   seçilir; bakış noktası ekran kenarına sabitlendiği için köşeler kolay hedeflerdir.
 - Büyük kafa hareketlerinde kalibrasyon bozulur.
