@@ -60,8 +60,8 @@ düştüğü için 640x480'de kalındı.
 2. dereceden bir polinom kullanılıyor:
 
 ```
-ekran_x = a0 + a1·x + a2·y + a3·x·y + a4·x² + a5·y²  (+ baş terimleri)
-ekran_y = b0 + b1·x + b2·y + b3·x·y + b4·x² + b5·y²  (+ baş terimleri)
+ekran_x = a0 + a1·x + a2·y + a3·x·y + a4·x²  (+ ek terimler)
+ekran_y = b0 + b1·x + b2·y + b3·x·y + b4·x²  (+ ek terimler)
 ```
 
 - Katsayılar **en küçük kareler** yöntemiyle bulunur. NumPy ile:
@@ -69,56 +69,70 @@ ekran_y = b0 + b1·x + b2·y + b3·x·y + b4·x² + b5·y²  (+ baş terimleri)
 - `λ` bir ceza terimi (ridge). Az veriyle çalışırken katsayıların aşırı büyüyüp
   noktalar arasında saçma tahminler yapmasını engeller.
 - Hesaplamadan önce özellikler ortalaması 0, standart sapması 1 olacak şekilde ölçeklenir.
+- **y² terimi bilerek yok.** İrisin dikey hareketi yatay hareketinin yaklaşık beşte biri kadar
+  (kayıtlarda noktalar arası standart sapma x için 0.057, y için 0.011). Bu kadar zayıf bir
+  sinyalde y² terimi gerçek bir eğriliği değil gürültüyü öğreniyordu (aşağıdaki tabloya bakın).
 
-### Baş duruşu düzeltmesi
+### Ek terimler: baş ve göz kapağı
 
-Göz aynı yerde dursa bile baş birkaç derece dönünce bakılan nokta değişir. İlk sürümde
-model bunu bilmiyordu; kullanıcı başını biraz oynattığında hata büyüyordu.
-MediaPipe her karede başın 3B dönüşüm matrisini de veriyor (`eye_tracker.head_pose`).
-Bundan 4 sayı çıkarılıyor: sağa-sola dönüş, yukarı-aşağı eğilme ve başın x, y konumu.
-Bunlar modele **doğrusal terim** olarak eklenebiliyor. Baş terimleri göz terimlerinden
-daha çok cezalandırılıyor; gerçekten işe yaramıyorlarsa katsayıları küçük kalıyor.
+Modele iki grup doğrusal terim eklenebiliyor:
 
-### Model seçimi ve hata ölçümü (`fit_calibration`)
+- **Baş:** Göz aynı yerde dursa bile baş birkaç derece dönünce bakılan nokta değişir.
+  MediaPipe her karede başın 3B dönüşüm matrisini veriyor (`eye_tracker.head_pose`);
+  buradan başın sağa-sola dönüşü ve yukarı-aşağı eğilmesi alınıyor.
+- **Göz kapağı:** Göz aşağı bakınca üst kapak da iner, yukarı bakınca kalkar. İrisin dikey
+  hareketi küçük olduğu için kapağın konumu ve gözün açıklığı dikey bakışa ek ipucu veriyor.
 
-Üç model deneniyor: **sadece göz** (6 katsayı), **göz + baş açısı** (8), **göz + baş açısı + konumu** (10).
-Hangisinin iyi olduğu kişiye ve oturuşa göre değişiyor, bu yüzden seçimi veri yapıyor:
+Ek terimler iris terimlerinden daha çok cezalandırılıyor; gerçekten işe yaramıyorlarsa
+katsayıları küçük kalıyor.
 
-1. Her model sadece 9 ızgara noktasıyla eğitilir.
-2. Eğitimde hiç kullanılmamış 4 **kontrol noktasında** hatası ölçülür.
-3. En az hata yapan model seçilir ve bu kez 13 noktanın hepsiyle yeniden eğitilir.
+### Model seçimi (`fit_calibration`)
 
-Ekranda gösterilen sapma, 2. adımdaki kontrol hatasıdır: modelin görmediği yerlerde
-gerçekte ne kadar yanıldığını gösterir.
+Dört aday var: **sadece göz**, **göz + baş**, **göz + göz kapağı**, **göz + baş + göz kapağı**.
+Hangisinin iyi olduğu kişiye ve oturuşa göre değiştiği için seçimi kişinin kendi verisi yapıyor:
 
-> İlk sürümde hata, "bir noktayı dışarıda bırakıp kalan 8'le tahmin et" yöntemiyle ölçülüyordu.
-> Bu yöntemde köşe noktası dışarıda kalınca model onu tahmin edemiyor, tahmini dışarı taşıyor
-> (ekstrapolasyon). Bu yüzden hata gerçekte olduğundan büyük görünüyordu. Kontrol noktaları ızgaranın
-> içinde olduğu için daha doğru bir ölçüm veriyor.
+1. Köşeler dışındaki her nokta (9 nokta) sırayla dışarıda bırakılır.
+2. Model kalan 12 noktayla eğitilir ve dışarıdaki noktayı hiç görmeden tahmin eder.
+3. Bu 9 tahminin ortalama hatası modelin puanıdır; en düşük puanlı model seçilir
+   ve 13 noktanın hepsiyle yeniden eğitilir.
+
+Köşeler atlanıyor çünkü köşe dışarıda kalınca model onu ancak tahmini dışarı taşıyarak (ekstrapolasyon)
+bulabiliyor ve bu hatayı abartıyor. İlk sürümde puan sadece 4 kontrol noktasından hesaplanıyordu;
+9 noktaya bakmak daha kararlı bir ölçüm veriyor.
 
 ### Aykırı örnek temizleme (`remove_outliers`)
 
-Bir noktada toplanan ~20 örnekten bazıları, göz noktaya oturmadan önceki kaymadan veya yarım
+Bir noktada toplanan ~30 örnekten bazıları, göz noktaya oturmadan önceki kaymadan veya yarım
 göz kırpmadan dolayı sapıyor. Her nokta için iris değerlerinin **medyanı** ve **MAD**'ı
 (medyandan mutlak sapmaların medyanı) hesaplanıyor; medyandan 3 MAD'dan uzak örnekler atılıyor.
-Ortalama ve standart sapma bu sapmalardan etkilenirken medyan ve MAD etkilenmez.
 
-### Sonuçlar (simülasyon)
+### Gerçek kullanıcı verisiyle ayarlama
 
-`tools/kalibrasyon_analiz.py` ve sentetik kullanıcı verisiyle yapılan karşılaştırmada
-(1920x1080 ekran, 20 deneme ortalaması):
+`tools/kalibrasyon_analiz.py` ile iki gerçek kalibrasyon kaydı (1920x1200 ekran) incelendi.
+Tüm satırlar aynı ölçümle (köşeler hariç tek tek dışarıda bırakma) hesaplandı:
 
-| Baş hareketi | Eski yöntem | Yeni yöntem |
+| Model biçimi | 1. kayıt | 2. kayıt |
 |---|---|---|
-| Yok | 63 px | 64 px |
-| Az | 110 px | 88 px |
-| Belirgin | 253 px | 111 px |
+| Doğrusal (x, y) | 183 px | 180 px |
+| 2. derece, y² ile (önceki sürüm, en iyi aday) | 116 px | 144 px |
+| 2. derece, y² olmadan (şimdiki) | 116 px | 136 px |
+| 3. derece terimlerle | 141-167 px | 79-147 px |
 
-Baş sabitken iki yöntem aynı; baş oynadıkça yeni yöntemin farkı büyüyor.
+Kayıtlardan çıkan diğer sonuçlar:
+- Bir noktaya bakarken örneklerin titremesi küçük (yatayda ~17 px, dikeyde ~34 px). Hatanın asıl
+  kaynağı titreme değil, modelin dikey bakışı yeterince ayırt edememesi.
+- Hata çoğunlukla dikeyde (kontrol noktalarında 300 px'e kadar), yatayda genelde 100 px'in altında.
+  Göz kapağı terimleri bu yüzden eklendi; bu eski kayıtlarda kapak verisi olmadığı için etkileri
+  yeni kalibrasyon kayıtlarıyla ölçülecek.
+- 3. derece terimler bir kayıtta çok iyi, diğerinde kötü sonuç verdi; bu, az noktayla aşırı
+  uyum (overfitting) işaretidir. Bu yüzden kullanılmadı.
 
 ## 5. Kalibrasyon ekranı: `screens/calibration.py`
 
 9 eğitim noktası (3x3 ızgara) ve ardından ızgaranın arasına düşen 4 kontrol noktası gösterilir.
+Izgara ekran kenarına yakındır (yatayda %5, dikeyde %6 içeride). İlk sürümde %8-10 içerideydi;
+köşedeki butonlar (Menü, sayfa çevirme) kalibre edilen alanın dışında kaldığı için oralarda tahmin
+dışarı taşıyordu ve kullanıcı ekranın dışına bakmak zorunda kalıyordu.
 Her nokta için üç aşama vardır:
 
 | Aşama | Süre | Ne olur |
@@ -131,7 +145,7 @@ Her nokta için üç aşama vardır:
 - Göz kırpılan kareler zaten atıldığı için kullanıcı rahatça göz kırpabilir; ekranda bu yazıyor.
   Gözünü kırpmamaya zorlamak kalibrasyonu yorucu yapıyordu.
 - Bir noktada yeterli örnek yoksa o noktada biraz daha beklenir.
-- **Sonuç ekranı:** Kontrol noktalarında bakılması istenen yer (halka) ile programın tahmini
+- **Sonuç ekranı:** Kontrol noktalarında (her biri, model o noktayı görmeden tahmin edilerek) bakılması istenen yer (halka) ile programın tahmini
   (dolu nokta) çizgiyle birleştirilerek gösterilir. Kullanıcı hatanın hangi yönde olduğunu görür
   (ör. hep yukarı kayıyorsa kamera açısı sorunludur).
 - **Kayıt:** Her kalibrasyonun ham sayıları `kalibrasyon_kayitlari/` klasörüne JSON olarak yazılır
@@ -162,6 +176,11 @@ Yumuşatma iki adımdır:
   tekrar seçilmez (art arda yanlış seçimi önler).
 - Yeni bir ekran açıldığında butonlar kilitli başlar; önceki ekranda bakılan yerde yeni bir
   buton varsa kendiliğinden seçilmez.
+
+**Kenar butonları:** Kullanıcı ekranın dışına doğru bakınca bakış noktası ekranın kenarına
+sabitlenir. Ekran kenarına yakın butonların algılama alanı kenara kadar uzatılır
+(`GazeButton.extend_to_screen_edges`). Böylece köşedeki "Menü" veya sayfa çevirme bölgesi,
+bakış biraz taşsa bile seçilebilir. Bu, tüm ekranlarda `Screen.add_buttons` ile tek yerden uygulanır.
 
 `GazeButton` bu zamanlayıcıyı kullanan görsel buton. İlerleme hem butonun altında bir
 çubukla hem de imlecin etrafında dolan halkayla gösterilir.

@@ -281,7 +281,11 @@ Ayrıntılı anlatım: [docs/kod-aciklamasi.md](docs/kod-aciklamasi.md)
 
 - Webcam ile göz takibi özel cihazlar kadar hassas değildir; tipik sapma birkaç santimetredir.
   Bu yüzden arayüzde büyük butonlar ve ekran kenarları kullanılır.
-- Yatay doğruluk dikeyden daha iyidir; göz kapakları dikey iris hareketini kısmen kapatır.
+- Yatay doğruluk dikeyden daha iyidir: irisin dikey hareketi yatayın yaklaşık beşte biri kadardır
+  ve göz kapakları irisi kısmen örter. Bu yüzden model, dikey bakış için göz kapağının konumunu da
+  kullanabilir (kalibrasyonda işe yararsa otomatik seçilir).
+- Ekran kenarındaki butonlar (Menü, sayfa çevirme, zamanlayıcı) ekranın biraz dışına bakıldığında da
+  seçilir; bakış noktası ekran kenarına sabitlendiği için köşeler kolay hedeflerdir.
 - Büyük kafa hareketlerinde kalibrasyon bozulur.
 
 ## Kullanılan açık kaynak kütüphaneler
