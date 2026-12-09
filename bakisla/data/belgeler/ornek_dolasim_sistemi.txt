@@ -1,0 +1,11 @@
+Dolaşım Sistemi
+
+Dolaşım sistemi; kalp, kan damarları ve kandan oluşur. Görevi, akciğerlerden alınan oksijeni ve sindirim sisteminden emilen besinleri vücuttaki bütün hücrelere taşımak, hücrelerde oluşan karbondioksit ve diğer atık maddeleri de bunları vücuttan uzaklaştıracak organlara götürmektir. Bu taşıma işi hiç durmadan sürer; kalp, insan dinlenirken bile dakikada yaklaşık beş litre kanı vücuda pompalar.
+
+Kalp, iki kulakçık ve iki karıncıktan oluşan dört odacıklı kaslı bir organdır. Sağ ve sol taraf birbirinden bir duvarla ayrıldığı için oksijence zengin kan ile oksijence fakir kan kalpte karışmaz. Kulakçıklar toplardamarlardan gelen kanı toplar, karıncıklar ise daha kalın kas duvarları sayesinde kanı atardamarlara güçlü bir şekilde basar. Kulakçıklar ile karıncıklar arasındaki ve karıncıkların çıkışındaki kapakçıklar, kanın yalnızca bir yönde akmasını sağlayarak geri kaçmasını önler.
+
+İnsanda iki ayrı dolaşım yolu vardır. Küçük dolaşımda sağ karıncıktan çıkan oksijence fakir kan, akciğer atardamarıyla akciğerlere gider; burada karbondioksitini bırakıp oksijen alır ve akciğer toplardamarlarıyla sol kulakçığa döner. Büyük dolaşımda ise sol karıncıktan aort yoluyla çıkan oksijence zengin kan bütün vücut dokularına dağılır, hücrelere oksijen ve besin bıraktıktan sonra alt ve üst ana toplardamarlarla sağ kulakçığa geri gelir.
+
+Kan damarları yapılarına ve görevlerine göre üçe ayrılır. Atardamarlar kanı kalpten uzaklaştırır; kalbin oluşturduğu yüksek basınca dayanabilmek için çeperleri kalın ve esnektir. Toplardamarlar kanı kalbe geri getirir; içlerindeki basınç düşük olduğundan, özellikle bacaklarda kanın geri akmasını önleyen kapakçıklar bulunur. Kılcal damarlar ise yalnızca tek hücre katmanından oluşan çok ince damarlardır ve madde alışverişi, çeperlerinin bu kadar ince olması sayesinde kan ile dokular arasında difüzyonla gerçekleşir.
+
+Kan, plazma adı verilen sıvı kısım ile bu sıvının içinde taşınan hücrelerden oluşur. Alyuvarlar içerdikleri hemoglobin sayesinde oksijeni bağlayarak taşır; akyuvarlar vücudu mikroplara karşı savunur; kan pulcukları ise bir damar yaralandığında pıhtılaşmayı başlatarak kan kaybını durdurur. Plazma da besinleri, hormonları ve atık maddeleri çözünmüş halde taşıyarak dolaşımın görevini tamamlar.

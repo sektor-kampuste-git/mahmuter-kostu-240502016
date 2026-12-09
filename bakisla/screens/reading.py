@@ -1,68 +1,123 @@
 """Mod 3: Okuma Asistanı.
 
-Ders metni paragraf paragraf, aralarında boşluk bırakılarak gösterilir.
-Her paragraf için bakış süresi ve geri dönüş sayısı ReadingTracker ile ölçülür.
-Bir paragrafta zorlanıldığı anlaşılırsa (çok uzun bakma veya 3+ geri dönüş)
-paragrafın sağında "Daha basit anlatayım mı?" butonu çıkar.
+Kullanıcı bir ders metnini ya da kendi belgesini (TXT, MD, PDF) okur. Metin paragraf paragraf,
+aralarında boşluk bırakılarak gösterilir. Her paragraf için bakış süresi ve geri dönüş sayısı
+ReadingTracker ile ölçülür. Bir paragrafta zorlanıldığı anlaşılırsa (çok uzun bakma veya 3+ geri
+dönüş) yerel dil modeli o paragrafı hemen arka planda düşünmeye başlar ve paragrafın sağında
+"Daha basit anlatayım mı?" butonu çıkar. Butona bakılınca açıklama görünümü açılır: paragrafta
+modelin bulduğu zor kısımlar vurgulanır, açıklama model yazdıkça ekrana akar.
 
-    ┌──────┐               Ders başlığı
+    ┌──────┐               Belge başlığı
     │ Menü │
     └──────┘     ┃ 1. paragraf .......................
                  ┃ ...................................     ┌──────────────────────────┐
                    2. paragraf .......................     │ Daha basit anlatayım mı? │
-                   ...................................     └──────────────────────────┘
-    ┌────────┐                                             ┌──────────────┐
-    │ Önceki │                                             │ Okumayı bitir│
-    └────────┘                                             └──────────────┘
-
-Yardım butonları metin sütununun sağında, aralarında boşluk bırakılarak durur;
-satır sonuna gelen göz kısa süre kaldığı için seçim tamamlanmaz.
+                   ...................................     │ hazır                    │
+    ┌────────┐                                             └──────────────────────────┘
+    │ Önceki │                                             ┌──────────────┐
+    └────────┘                                             │ Okumayı bitir│
+                                                           └──────────────┘
+Belge yükleme: dosyayı uygulama penceresine sürükleyip bırakmak veya data/belgeler
+klasörüne koymak yeterlidir. Yerel model çalışmıyorsa, dersler.json'daki hazır "basit"
+anlatımlar yedek olarak gösterilir.
 """
 
-from typing import Dict, List, Optional
+import shutil
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
 
 import pygame
 
+from core.documents import list_documents, load_document, unique_target
 from core.lessons import Lesson, load_lessons
+from core.llm import ExplanationJob, LocalLLM, build_messages
 from core.reading_tracker import ReadingTracker
 from screens.base import ModeScreen, Point
 from ui import theme
 from ui.widgets import GazeButton, draw_text_center, grid_rects, wrap_text
 
 HELP_LABEL = "Daha basit anlatayım mı?"
-ORIGINAL_LABEL = "Asıl metne dön"
-SIMPLE_TITLE = "Daha basit anlatım"
+AGAIN_LABEL = "Açıklamayı tekrar göster"
+MAX_SOURCES = 6          # seçim ekranında en fazla kaç ders/belge gösterilir
+SUMMARY_ROWS = 10        # özette en fazla kaç paragraf gösterilir
+
+
+@dataclass
+class Source:
+    """Seçim ekranındaki bir kaynak: hazır ders ya da diskteki belge."""
+
+    title: str
+    subtitle: str
+    lesson: Optional[Lesson] = None
+    path: Optional[Path] = None
+
+
+def phrase_spans(text: str, phrases: List[str]) -> List[Tuple[int, int]]:
+    """Metinde geçen ifadelerin (büyük/küçük harf fark etmeksizin) başlangıç-bitiş konumları."""
+    lower = text.lower()
+    spans = []
+    for phrase in phrases:
+        needle = phrase.lower()
+        start = lower.find(needle)
+        while needle and start != -1:
+            spans.append((start, start + len(needle)))
+            start = lower.find(needle, start + 1)
+    return spans
+
+
+def layout_words(text: str, font: pygame.font.Font, width: int,
+                 spans: List[Tuple[int, int]]) -> List[List[Tuple[str, bool]]]:
+    """Metni satırlara böler; her kelimenin vurgulanacak bir ifadeye denk gelip gelmediğini işaretler."""
+    lines: List[List[Tuple[str, bool]]] = [[]]
+    line_width = 0
+    space = font.size(" ")[0]
+    position = 0
+    for word in text.split():
+        start = text.find(word, position)
+        end = start + len(word)
+        position = end
+        marked = any(s < end and start < e for s, e in spans)
+        word_width = font.size(word)[0]
+        if lines[-1] and line_width + space + word_width > width:
+            lines.append([])
+            line_width = 0
+        line_width += word_width + (space if lines[-1] else 0)
+        lines[-1].append((word, marked))
+    return lines
 
 
 class ReadingScreen(ModeScreen):
-    """Ders metnini gösterip okuma davranışını izleyen ekran."""
+    """Metni gösterip okuma davranışını izleyen, zorlanılan yeri yerel modelle açıklayan ekran."""
+
+    mode_key = "reading"
 
     SELECT = "select"
     READ = "read"
+    EXPLAIN = "explain"
     SUMMARY = "summary"
 
     def __init__(self, app) -> None:
-        """Dersleri yükler, sabit butonları oluşturur."""
+        """Dersleri yükler, sabit butonları ve yerel model bağlantısını hazırlar."""
         super().__init__(app)
-        self.lessons, self.load_error = load_lessons(app.settings.data_dir / "dersler.json")
+        settings = app.settings
+        self.lessons, self.load_error = load_lessons(settings.data_dir / "dersler.json")
+        self.llm = LocalLLM(settings.llm_url, settings.llm_model, settings.llm_think, settings.llm_enabled)
         fonts = app.fonts
         width, height = app.screen_size
         margin = fonts.px(24)
         nav_w, nav_h = fonts.px(280), fonts.px(130)
+        left_corner = pygame.Rect(margin, height - margin - nav_h, nav_w, nav_h)
+        right_corner = pygame.Rect(width - margin - nav_w, height - margin - nav_h, nav_w, nav_h)
 
-        self.prev_button = GazeButton(pygame.Rect(margin, height - margin - nav_h, nav_w, nav_h), "Önceki")
-        self.next_button = GazeButton(
-            pygame.Rect(width - margin - nav_w, height - margin - nav_h, nav_w, nav_h), "Sonraki")
-        self.restart_button = GazeButton(
-            pygame.Rect(margin, height - margin - nav_h, nav_w, nav_h), "Tekrar oku")
-
-        area = pygame.Rect(int(width * 0.08), int(height * 0.27), int(width * 0.84), int(height * 0.53))
-        rects = grid_rects(len(self.lessons), area, fonts.px(48), int(width * 0.36), int(height * 0.42))
-        self.lesson_buttons = [
-            GazeButton(rect, lesson.title, f"{lesson.subtitle} · {len(lesson.paragraphs)} paragraf".strip(" ·"))
-            for rect, lesson in zip(rects, self.lessons)
-        ]
-        self.add_buttons(self.prev_button, self.next_button, self.restart_button, *self.lesson_buttons)
+        self.prev_button = GazeButton(left_corner, "Önceki")
+        self.next_button = GazeButton(right_corner, "Sonraki")
+        self.restart_button = GazeButton(left_corner, "Tekrar oku")
+        self.back_button = GazeButton(right_corner, "Metne dön")
+        self.simpler_button = GazeButton(left_corner, "Daha da basit")
+        self.add_buttons(self.prev_button, self.next_button, self.restart_button,
+                         self.back_button, self.simpler_button)
 
         # Metin sütunu ve sağdaki yardım butonu sütunu
         self.column = pygame.Rect(int(width * 0.18), fonts.px(170), int(width * 0.50), 0)
@@ -70,6 +125,9 @@ class ReadingScreen(ModeScreen):
         self.help_left = int(width * 0.73)
         self.help_width = width - margin - self.help_left
 
+        self.sources: List[Source] = []
+        self.source_buttons: List[GazeButton] = []
+        self.dropped: List[Path] = []
         self.lesson: Optional[Lesson] = None
         self.tracker: Optional[ReadingTracker] = None
         self.state = self.SELECT
@@ -77,16 +135,79 @@ class ReadingScreen(ModeScreen):
         self.pages: List[List[int]] = []
         self.slots: Dict[int, pygame.Rect] = {}
         self.help_buttons: List[GazeButton] = []
+        self.explain_index = 0
+        self.explain_level = 0
+        self.show_thinking = False
+        self.notice = ""
+
+    # ------------------------------------------------------------------ kaynaklar
+
+    def _collect_sources(self) -> List[Source]:
+        """Hazır dersler + belgeler klasöründeki son dosyalar (yeni bırakılanlar önce).
+
+        Belgeler listelenirken okunur, böylece kutuda dosya adı değil belgenin kendi başlığı
+        ve paragraf sayısı görünür. Okunamayan belge listeye alınmaz.
+        """
+        sources = [Source(lesson.title, f"{lesson.subtitle} · {len(lesson.paragraphs)} paragraf".strip(" ·"),
+                          lesson=lesson) for lesson in self.lessons]
+        seen = set()
+        for path in self.dropped[::-1] + list_documents(self.app.settings.docs_dir):
+            if len(sources) >= MAX_SOURCES or path.resolve() in seen:
+                continue
+            seen.add(path.resolve())
+            lesson, error = load_document(path)
+            if lesson is not None:
+                sources.append(Source(lesson.title, f"{lesson.subtitle} · {len(lesson.paragraphs)} paragraf",
+                                      lesson=lesson, path=path))
+        return sources
+
+    def _rebuild_source_buttons(self) -> None:
+        """Seçim ekranındaki kutuları kaynak listesine göre yeniden oluşturur."""
+        self.buttons = [b for b in self.buttons if b not in self.source_buttons]
+        width, height = self.app.screen_size
+        area = pygame.Rect(int(width * 0.08), int(height * 0.25), int(width * 0.84), int(height * 0.52))
+        rects = grid_rects(len(self.sources), area, self.app.fonts.px(40), int(width * 0.36), int(height * 0.40))
+        self.source_buttons = [GazeButton(rect, s.title[:40], s.subtitle) for rect, s in zip(rects, self.sources)]
+        self.add_buttons(*self.source_buttons)
+
+    def open_path(self, path: Path) -> str:
+        """Bırakılan dosyayı açar ve belgeler klasörüne kopyalar. Hata varsa mesajını döndürür."""
+        lesson, error = load_document(path)
+        if error:
+            return error
+        folder = self.app.settings.docs_dir
+        try:  # bir dahaki sefere listede görünsün diye belgeler klasörüne kopyala
+            if path.resolve().parent != folder.resolve():
+                folder.mkdir(parents=True, exist_ok=True)
+                target = unique_target(folder, path.name)  # var olan dosyanın üzerine yazma
+                shutil.copy2(path, target)
+                path = target
+        except OSError:
+            pass
+        self.dropped.append(path)
+        self._open_lesson(lesson)
+        return ""
 
     # ------------------------------------------------------------------ kurulum
 
     def on_enter(self, **kwargs) -> None:
-        """Mod açılınca tek ders varsa doğrudan onu, birden fazlaysa seçim ekranını açar."""
+        """Mod açılınca kaynakları listeler; tek kaynak varsa doğrudan açar."""
         super().on_enter(**kwargs)
-        if len(self.lessons) == 1:
-            self._open_lesson(self.lessons[0])
+        self.llm.check_in_background()
+        if kwargs.get("keep") and self.lesson is not None:
+            self._set_state(self.READ)
+            return
+        self.sources = self._collect_sources()
+        self._rebuild_source_buttons()
+        if len(self.sources) == 1 and self.sources[0].lesson is not None:
+            self._open_lesson(self.sources[0].lesson)
         else:
             self._set_state(self.SELECT)
+
+    def handle_event(self, event: pygame.event.Event) -> None:
+        """D: açıklama görünümünde modelin düşüncesini gösterir/gizler."""
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_d and self.state == self.EXPLAIN:
+            self.show_thinking = not self.show_thinking
 
     def _set_state(self, state: str) -> None:
         """Durumu değiştirir ve tüm butonları, bakış çekilene kadar kilitler."""
@@ -97,41 +218,30 @@ class ReadingScreen(ModeScreen):
         self._refresh_visibility()
 
     def _open_lesson(self, lesson: Lesson) -> None:
-        """Dersi açar: sayfalara böler ve okuma takibini sıfırdan başlatır."""
+        """Metni açar: sayfalara böler ve okuma takibini sıfırdan başlatır."""
         self.lesson = lesson
-        self.tracker = ReadingTracker([p.word_count for p in lesson.paragraphs],
-                                      self.app.settings.reading_wpm)
+        self.tracker = ReadingTracker([p.word_count for p in lesson.paragraphs], self.app.settings.reading_wpm)
         self._layout()
-        # Yardım butonları her yeni ders için yeniden oluşturulur (paragraf başına bir tane).
+        # Yardım butonları her metin için yeniden oluşturulur (paragraf başına bir tane).
         self.buttons = [b for b in self.buttons if b not in self.help_buttons]
         self.help_buttons = []
         fonts = self.app.fonts
         for index in range(len(lesson.paragraphs)):
             slot = self.slots[index]
-            height = min(slot.height, fonts.px(120))
+            height = min(max(slot.height, fonts.px(100)), fonts.px(130))
             rect = pygame.Rect(self.help_left, slot.centery - height // 2, self.help_width, height)
             self.help_buttons.append(GazeButton(rect, HELP_LABEL))
         self.add_buttons(*self.help_buttons)
         self.page = 0
+        self.notice = ""
         self._set_state(self.READ)
 
     def _slot_height(self, index: int) -> int:
-        """Paragrafın kapladığı yükseklik: asıl metin ve basit anlatımdan uzun olanı kadar.
-
-        Böylece basit anlatım açıldığında paragraflar yer değiştirmez; bu önemli,
-        çünkü bakış takibi paragrafların ekrandaki yerine göre yapılıyor.
-        """
+        """Paragrafın ekranda kapladığı yükseklik."""
         fonts = self.app.fonts
-        paragraph = self.lesson.paragraphs[index]
         pad = fonts.px(18)
-        line_h = fonts.body.get_linesize()
-        text_w = self.column.width - 2 * pad
-        normal_h = len(wrap_text(paragraph.text, fonts.body, text_w)) * line_h
-        simple_h = 0
-        if paragraph.simple:
-            simple_h = fonts.small.get_linesize() + fonts.px(6) + \
-                len(wrap_text(paragraph.simple, fonts.body, text_w)) * line_h
-        return max(normal_h, simple_h) + 2 * pad
+        lines = wrap_text(self.lesson.paragraphs[index].text, fonts.body, self.column.width - 2 * pad)
+        return len(lines) * fonts.body.get_linesize() + 2 * pad
 
     def _layout(self) -> None:
         """Paragrafları sütuna sığacak şekilde sayfalara böler ve her birinin yerini hesaplar."""
@@ -156,54 +266,132 @@ class ReadingScreen(ModeScreen):
             for index in page:
                 self.slots[index].y += max(0, offset)
 
+    # ------------------------------------------------------------------ açıklama
+
+    def _job_key(self, index: int, level: int) -> tuple:
+        """Bir paragrafın açıklama işinin anahtarı (metin + paragraf + basitlik düzeyi)."""
+        return (self.lesson.title, len(self.lesson.paragraphs), index, level)
+
+    def _reading_note(self, index: int) -> str:
+        """Okuma takibinden modele verilecek kısa bilgi."""
+        stats = self.tracker.stats[index]
+        ratio = stats.total_seconds / max(1.0, stats.expected_seconds)
+        return f"öğrenci bu paragrafa beklenenden {ratio:.1f} kat uzun baktı ve {stats.returns} kez geri döndü"
+
+    def _request(self, index: int, level: int, urgent: bool) -> Optional[ExplanationJob]:
+        """Paragraf için açıklama işini (yoksa) başlatır."""
+        if not self.llm.ready:
+            return None
+        paragraphs = self.lesson.paragraphs
+        earlier = ""
+        if level > 0:
+            first = self.llm.jobs.get(self._job_key(index, 0))
+            earlier = first.explanation if first else ""
+        messages = build_messages(
+            self.lesson.title, paragraphs[index].text,
+            previous=paragraphs[index - 1].text if index > 0 else "",
+            following=paragraphs[index + 1].text if index + 1 < len(paragraphs) else "",
+            reading_note=self._reading_note(index), level=level, earlier_answer=earlier)
+        return self.llm.request(self._job_key(index, level), messages, urgent=urgent)
+
+    def _current_job(self) -> Optional[ExplanationJob]:
+        """Açıklama görünümünde gösterilen iş."""
+        return self.llm.jobs.get(self._job_key(self.explain_index, self.explain_level))
+
+    def _can_explain(self, index: int) -> bool:
+        """Bu paragraf için açıklama verilebilir mi? (model hazır/hazırlanıyor ya da hazır metin var)"""
+        if self.lesson.paragraphs[index].simple:
+            return True
+        return self.llm.enabled and self.llm.status not in ("kapalı", "model yok")
+
+    def _open_explanation(self, index: int) -> None:
+        """Açıklama görünümünü açar; iş yoksa öne alarak başlatır."""
+        self.explain_index = index
+        self.explain_level = 0
+        self.show_thinking = False
+        self.tracker.stats[index].simplified = True
+        self._request(index, 0, urgent=True)
+        self._set_state(self.EXPLAIN)
+
+    # ------------------------------------------------------------------ görünürlük
+
     def _refresh_visibility(self) -> None:
         """Duruma ve sayfaya göre butonların görünürlüğünü ve yazılarını ayarlar."""
         reading = self.state == self.READ
-        for button in self.lesson_buttons:
+        for button in self.source_buttons:
             button.visible = self.state == self.SELECT
         self.restart_button.visible = self.state == self.SUMMARY
         self.prev_button.visible = reading and self.page > 0
         self.next_button.visible = reading
+        self.back_button.visible = self.state == self.EXPLAIN
+        self.simpler_button.visible = self.state == self.EXPLAIN and self.explain_level == 0 and self.llm.ready
         if reading:
             last = self.page == len(self.pages) - 1
             self.next_button.label = "Okumayı bitir" if last else "Sonraki"
         self._refresh_help_buttons()
 
     def _refresh_help_buttons(self) -> None:
-        """Zorlanılan paragrafların yanındaki yardım butonlarını gösterir/gizler."""
+        """Zorlanılan paragrafların yanındaki yardım butonlarını ve hazırlık durumunu günceller."""
         visible_page = self.pages[self.page] if (self.state == self.READ and self.pages) else []
         for index, button in enumerate(self.help_buttons):
             stats = self.tracker.stats[index]
-            has_simple = bool(self.lesson.paragraphs[index].simple)
-            button.visible = index in visible_page and has_simple and (stats.needs_help or stats.simplified)
-            button.label = ORIGINAL_LABEL if stats.simplified else HELP_LABEL
+            button.visible = index in visible_page and (stats.needs_help or stats.simplified) \
+                and self._can_explain(index)
+            button.label = AGAIN_LABEL if stats.simplified else HELP_LABEL
+            job = self.llm.jobs.get(self._job_key(index, 0))
+            if job is None:
+                button.caption = ""
+            elif job.status in ("sırada", "düşünüyor", "yazıyor"):
+                button.caption = f"model {job.status}..."
+            else:
+                button.caption = "açıklama hazır" if job.status == "hazır" else ""
 
     # ------------------------------------------------------------------ güncelleme
 
     def update_mode(self, dt: float, gaze: Optional[Point]) -> None:
-        """Duruma göre ders seçimini, okuma takibini veya özet ekranını yönetir."""
+        """Duruma göre kaynak seçimini, okuma takibini, açıklamayı veya özeti yönetir."""
         default = self.app.settings.dwell_seconds
         if self.state == self.SELECT:
-            for button, lesson in zip(self.lesson_buttons, self.lessons):
+            for button, source in zip(self.source_buttons, self.sources):
                 if button.update(gaze, dt, default):
-                    self._open_lesson(lesson)
+                    self._open_source(source)
                     return
         elif self.state == self.SUMMARY:
             if self.restart_button.update(gaze, dt, default):
                 self._open_lesson(self.lesson)
+        elif self.state == self.EXPLAIN:
+            if self.back_button.update(gaze, dt, default):
+                self._set_state(self.READ)
+            elif self.simpler_button.update(gaze, dt, default):
+                self.explain_level = 1
+                self.show_thinking = False
+                self._request(self.explain_index, 1, urgent=True)
+                self._set_state(self.EXPLAIN)
         else:
             self._update_reading(dt, gaze, default)
 
+    def _open_source(self, source: Source) -> None:
+        """Seçilen kaynağı açar (belgeyse diskten okur)."""
+        if source.lesson is not None:
+            self._open_lesson(source.lesson)
+            return
+        lesson, error = load_document(source.path)
+        if error:
+            self.notice = error
+            return
+        self._open_lesson(lesson)
+
     def _update_reading(self, dt: float, gaze: Optional[Point], default: float) -> None:
-        """Bakılan paragrafı takip eder, yardım ve sayfa butonlarını kontrol eder."""
+        """Bakılan paragrafı takip eder; zorlanılan paragrafı modele önceden düşündürür."""
         self.tracker.update(self._paragraph_at(gaze), dt)
+        for index in self.pages[self.page]:
+            if self.tracker.stats[index].needs_help and self._job_key(index, 0) not in self.llm.jobs:
+                self._request(index, 0, urgent=False)  # kullanıcı istemeden önce düşünmeye başla
         self._refresh_help_buttons()
 
         for index, button in enumerate(self.help_buttons):
             if button.update(gaze, dt, default):
-                stats = self.tracker.stats[index]
-                stats.simplified = not stats.simplified
-                self._refresh_help_buttons()
+                self._open_explanation(index)
                 return
 
         if self.prev_button.update(gaze, dt, default):
@@ -237,25 +425,43 @@ class ReadingScreen(ModeScreen):
     # ------------------------------------------------------------------ çizim
 
     def draw_mode(self, surface: pygame.Surface) -> None:
-        """Duruma göre ders listesini, metni veya özeti çizer."""
+        """Duruma göre kaynak listesini, metni, açıklamayı veya özeti çizer."""
         fonts = self.app.fonts
-        width, height = surface.get_size()
-        if self.load_error:
-            draw_text_center(surface, self.load_error, fonts.body_large, theme.WARNING, (width // 2, height // 2))
-            draw_text_center(surface, "data/dersler.json dosyasını kontrol edin.", fonts.body,
-                             theme.INK_SOFT, (width // 2, height // 2 + fonts.px(70)))
-            return
         if self.state == self.SELECT:
-            draw_text_center(surface, "Hangi dersi okuyalım?", fonts.body_large, theme.INK,
-                             (width // 2, int(height * 0.19)))
+            self._draw_selection(surface)
         elif self.state == self.READ:
             self._draw_reading(surface)
+        elif self.state == self.EXPLAIN:
+            self._draw_explanation(surface)
         else:
             self._draw_summary(surface)
 
         for button in self.buttons:
             if button is not self.menu_button:
                 button.draw(surface, fonts)
+
+    def _draw_selection(self, surface: pygame.Surface) -> None:
+        """Kaynak seçim başlığını ve belge yükleme ipucunu çizer."""
+        fonts = self.app.fonts
+        width, height = surface.get_size()
+        draw_text_center(surface, "Ne okuyalım?", fonts.body_large, theme.INK, (width // 2, int(height * 0.17)))
+        hint = "Kendi metninizi okumak için TXT, MD veya PDF dosyasını bu pencereye sürükleyip bırakın."
+        draw_text_center(surface, hint, fonts.small, theme.INK_SOFT, (width // 2, int(height * 0.83)))
+        status = self._model_status_text()
+        draw_text_center(surface, status, fonts.small, theme.ACCENT if self.llm.ready else theme.INK_SOFT,
+                         (width // 2, int(height * 0.83) + fonts.px(34)))
+        if self.notice:
+            draw_text_center(surface, self.notice, fonts.body, theme.WARNING, (width // 2, int(height * 0.22)))
+        elif self.load_error and not self.sources:
+            draw_text_center(surface, self.load_error, fonts.body, theme.WARNING, (width // 2, height // 2))
+
+    def _model_status_text(self) -> str:
+        """Yerel modelin durumunu tek satırla anlatır."""
+        if self.llm.ready:
+            return f"Yerel model hazır: {self.llm.model} · zorlandığınız paragrafı o anda düşünerek açıklar"
+        if self.llm.status == "kontrol ediliyor":
+            return f"Yerel model hazırlanıyor: {self.llm.model}..."
+        return f"Yerel model kullanılamıyor: {self.llm.problem} Varsa hazır açıklamalar gösterilir."
 
     def _draw_reading(self, surface: pygame.Surface) -> None:
         """Bu sayfadaki paragrafları çizer; takip edilen paragrafın soluna çizgi koyar."""
@@ -269,28 +475,131 @@ class ReadingScreen(ModeScreen):
         line_h = fonts.body.get_linesize()
         for index in self.pages[self.page]:
             slot = self.slots[index]
-            paragraph = self.lesson.paragraphs[index]
-            stats = self.tracker.stats[index]
             y = slot.top + pad
-
-            if stats.simplified:
-                pygame.draw.rect(surface, theme.SURFACE_ACTIVE, slot, border_radius=fonts.px(14))
-                surface.blit(fonts.small.render(SIMPLE_TITLE, True, theme.ACCENT), (slot.left + pad, y))
-                y += fonts.small.get_linesize() + fonts.px(6)
-                text = paragraph.simple
-            else:
-                text = paragraph.text
-
-            for line in wrap_text(text, fonts.body, slot.width - 2 * pad):
+            for line in wrap_text(self.lesson.paragraphs[index].text, fonts.body, slot.width - 2 * pad):
                 surface.blit(fonts.body.render(line, True, theme.INK), (slot.left + pad, y))
                 y += line_h
-
             if self.tracker.current == index:
                 bar = pygame.Rect(slot.left - fonts.px(16), slot.top + pad, fonts.px(6), slot.height - 2 * pad)
                 pygame.draw.rect(surface, theme.ACCENT, bar, border_radius=fonts.px(3))
 
+    def _draw_explanation(self, surface: pygame.Surface) -> None:
+        """Paragrafı (zor kısımlar vurgulu) ve modelin açıklamasını ya da düşüncesini çizer."""
+        fonts = self.app.fonts
+        width, height = surface.get_size()
+        paragraph = self.lesson.paragraphs[self.explain_index]
+        job = self._current_job()
+        level_text = "daha da basit anlatım" if self.explain_level else "daha basit anlatım"
+        draw_text_center(surface, f"{self.explain_index + 1}. paragraf · {level_text}", fonts.body,
+                         theme.ACCENT, (width // 2, fonts.px(130)))
+
+        area = pygame.Rect(int(width * 0.14), fonts.px(175), int(width * 0.72), 0)
+        area.height = self.back_button.rect.top - fonts.px(30) - area.top
+        pad = fonts.px(20)
+
+        # Üst kutu: paragraf (veya D ile modelin düşüncesi)
+        top_box = pygame.Rect(area.left, area.top, area.width, int(area.height * 0.38))
+        pygame.draw.rect(surface, theme.SURFACE, top_box, border_radius=fonts.px(14))
+        if self.show_thinking and job is not None:
+            self._draw_thinking(surface, top_box.inflate(-2 * pad, -2 * pad), job)
+        else:
+            hard = job.hard_parts if job else []
+            self._draw_highlighted(surface, paragraph.text, hard, top_box.inflate(-2 * pad, -2 * pad))
+
+        # Alt kutu: açıklama
+        bottom_box = pygame.Rect(area.left, top_box.bottom + fonts.px(24), area.width,
+                                 area.bottom - top_box.bottom - fonts.px(24))
+        pygame.draw.rect(surface, theme.SURFACE_ACTIVE, bottom_box, border_radius=fonts.px(14))
+        inner = bottom_box.inflate(-2 * pad, -2 * pad)
+        status, text = self._explanation_text(job, paragraph.simple)
+        surface.blit(fonts.small.render(status, True, theme.ACCENT), (inner.left, inner.top))
+        text_area = pygame.Rect(inner.left, inner.top + fonts.px(40), inner.width, inner.height - fonts.px(40))
+        self._draw_fitting_text(surface, text, text_area)
+
+    def _explanation_text(self, job: Optional[ExplanationJob], fallback: str) -> Tuple[str, str]:
+        """(durum satırı, açıklama metni) üretir; model yoksa hazır açıklamaya düşer."""
+        dots = "." * (1 + int(time.monotonic() * 2) % 3)
+        if job is None or (job.status == "hata" and fallback):
+            reason = job.error if job else self.llm.problem or "Yerel model hazır değil."
+            if fallback:
+                return f"Hazır açıklama gösteriliyor ({reason})", fallback
+            return "Açıklama yapılamıyor", reason
+        if job.status == "sırada":
+            return f"Sırada bekliyor{dots}", ""
+        if job.status == "düşünüyor":
+            words = len(job.thinking.split())
+            return f"Model düşünüyor{dots}  {job.elapsed():.0f} sn  ({words} kelime düşündü · D: düşünceyi göster)", ""
+        if job.status == "yazıyor":
+            return f"Model açıklıyor{dots}  ({job.thinking_seconds:.0f} sn düşündü)", job.explanation
+        if job.status == "hata":
+            return "Açıklama yapılamadı", job.error
+        return (f"{self.llm.model} · {job.thinking_seconds:.0f} sn düşündü, {job.elapsed():.0f} sn'de açıkladı"
+                f" · D: düşünceyi göster"), job.explanation
+
+    def _draw_highlighted(self, surface: pygame.Surface, text: str, phrases: List[str], rect: pygame.Rect) -> None:
+        """Paragrafı, modelin zor bulduğu ifadeleri vurgulayarak kutuya sığan en büyük yazıyla çizer."""
+        fonts = self.app.fonts
+        spans = phrase_spans(text, phrases)
+        for font in (fonts.body, fonts.small):
+            lines = layout_words(text, font, rect.width, spans)
+            if len(lines) * font.get_linesize() <= rect.height:
+                break
+        space = font.size(" ")[0]
+        y = rect.top
+        for line in lines:
+            x = rect.left
+            for word, marked in line:
+                image = font.render(word, True, theme.ACCENT if marked else theme.INK)
+                if marked:
+                    under = pygame.Rect(x, y + font.get_ascent() + fonts.px(3), image.get_width(), fonts.px(3))
+                    pygame.draw.rect(surface, theme.ACCENT_SOFT, under)
+                surface.blit(image, (x, y))
+                x += image.get_width() + space
+            y += font.get_linesize()
+            if y > rect.bottom:
+                break
+        if phrases:
+            label = "Zor bulunabilecek kısımlar altı çizili"
+            surface.blit(fonts.small.render(label, True, theme.INK_SOFT), (rect.left, rect.bottom - fonts.small.get_linesize()))
+
+    def _draw_thinking(self, surface: pygame.Surface, rect: pygame.Rect, job: ExplanationJob) -> None:
+        """Modelin düşünme metninin son satırlarını gösterir (sunumda "düşünüyor" kısmını göstermek için)."""
+        fonts = self.app.fonts
+        surface.blit(fonts.small.render("Modelin düşüncesi (D: paragrafa dön)", True, theme.ACCENT), rect.topleft)
+        lines = wrap_text(job.thinking or "Henüz düşünce yok.", fonts.small, rect.width)
+        line_h = fonts.small.get_linesize()
+        fit = max(1, (rect.height - line_h) // line_h)
+        y = rect.top + line_h
+        for line in lines[-fit:]:
+            surface.blit(fonts.small.render(line, True, theme.INK_SOFT), (rect.left, y))
+            y += line_h
+
+    def _draw_fitting_text(self, surface: pygame.Surface, text: str, rect: pygame.Rect) -> None:
+        """Metni alana sığan en büyük yazı boyutuyla çizer."""
+        fonts = self.app.fonts
+        if not text:
+            return
+        for font in (fonts.body_large, fonts.body, fonts.small):
+            lines = wrap_text(text, font, rect.width)
+            if len(lines) * font.get_linesize() <= rect.height:
+                break
+        y = rect.top
+        for line in lines:
+            if y + font.get_linesize() > rect.bottom:
+                break  # en küçük yazıyla da sığmazsa taşan satırlar gösterilmez
+            surface.blit(font.render(line, True, theme.INK), (rect.left, y))
+            y += font.get_linesize()
+
+    def _summary_indices(self) -> List[int]:
+        """Özette gösterilecek paragraflar: hepsi, ya da çoksa en çok zaman harcanan SUMMARY_ROWS tanesi."""
+        stats = self.tracker.stats
+        if len(stats) <= SUMMARY_ROWS:
+            return list(range(len(stats)))
+        ranked = sorted(range(len(stats)), key=lambda i: (not stats[i].needs_help, -stats[i].total_seconds))
+        return sorted(ranked[:SUMMARY_ROWS])
+
     def _draw_summary(self, surface: pygame.Surface) -> None:
-        """Her paragraf için bakış süresini yatay çubukla gösteren özet ekranını çizer."""
+        """Paragraflara bakış süresini yatay çubukla gösteren özet ekranını çizer."""
         fonts = self.app.fonts
         width, height = surface.get_size()
         stats_list = self.tracker.stats
@@ -301,16 +610,18 @@ class ReadingScreen(ModeScreen):
         draw_text_center(surface, "Okuma özeti", fonts.body_large, theme.INK, (width // 2, fonts.px(150)))
         draw_text_center(surface, headline, fonts.body, theme.INK_SOFT, (width // 2, fonts.px(205)))
 
+        indices = self._summary_indices()
         top, bottom = fonts.px(270), self.restart_button.rect.top - fonts.px(60)
-        row_h = min(fonts.px(110), (bottom - top) // max(1, len(stats_list)))
+        row_h = min(fonts.px(110), (bottom - top) // max(1, len(indices)))
         label_x, bar_x = int(width * 0.10), int(width * 0.34)
         bar_max_w = int(width * 0.36)
-        scale_max = max([s.total_seconds for s in stats_list] + [s.expected_seconds * 1.2 for s in stats_list]) or 1.0
+        shown = [stats_list[i] for i in indices]
+        scale_max = max([s.total_seconds for s in shown] + [s.expected_seconds * 1.2 for s in shown]) or 1.0
         bar_h = max(fonts.px(14), row_h // 3)
 
-        for i, stats in enumerate(stats_list):
-            y = top + i * row_h
-            center_y = y + row_h // 2
+        for row, i in enumerate(indices):
+            stats = stats_list[i]
+            center_y = top + row * row_h + row_h // 2
             first_words = " ".join(self.lesson.paragraphs[i].text.split()[:5]) + "..."
             surface.blit(fonts.button.render(f"{i + 1}. paragraf", True, theme.INK),
                          (label_x, center_y - fonts.button.get_linesize()))
@@ -329,9 +640,11 @@ class ReadingScreen(ModeScreen):
 
             details = f"{stats.total_seconds:.1f} sn · {stats.returns} geri dönüş"
             if stats.simplified:
-                details += " · basit anlatım açıldı"
+                details += " · açıklama istendi"
             surface.blit(fonts.small.render(details, True, theme.INK),
                          (track.right + fonts.px(24), center_y - fonts.small.get_linesize() // 2))
 
         legend = "Dikey çizgi: kelime sayısına göre beklenen okuma süresi.  Kırmızı: zorlanılan paragraf."
+        if len(indices) < len(stats_list):
+            legend = f"En çok zaman harcanan {len(indices)} paragraf gösteriliyor.  " + legend
         draw_text_center(surface, legend, fonts.small, theme.INK_SOFT, (width // 2, bottom + fonts.px(20)))
