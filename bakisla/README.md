@@ -3,7 +3,8 @@
 Normal bir laptop kamerasıyla ekranda nereye baktığınızı tahmin eden ve
 ellerinizi kullanamadığınız anlarda sadece bakarak işlem yapmanızı sağlayan
 bir masaüstü uygulaması. Her şey bilgisayarda çalışır; internet, bulut servisi
-veya ücretli bir API kullanılmaz.
+veya ücretli bir API kullanılmaz. Okuma Asistanı'ndaki açıklamaları da bilgisayarda
+çalışan yerel bir dil modeli (Ollama) üretir.
 
 Kullanım senaryoları:
 
@@ -33,17 +34,24 @@ bakisla/
 │   ├── camera.py         Webcam açma / kare okuma (OpenCV)
 │   ├── eye_tracker.py    MediaPipe ile yüz noktaları ve iris konumu (ayrı thread)
 │   ├── gaze_mapper.py    İris + baş dönüşü + göz kapağı -> ekran koordinatı (polinom regresyon)
-│   ├── gaze_tracker.py   Bakış takibi: eşleme + yumuşatma + yüz kaybı kontrolü
+│   ├── gaze_tracker.py   Bakış takibi: eşleme + kayma düzeltme + yumuşatma + yüz kaybı kontrolü
+│   ├── drift.py          Kayma düzeltme (hızlı düzelt, seçimlerden öğrenme)
+│   ├── pose_monitor.py   Duruş izleme: baş kalibrasyondaki yerden ne kadar uzaklaştı
+│   ├── preferences.py    Ayarlar ekranındaki tercihleri kaydetme/okuma
 │   ├── smoothing.py      Titreme azaltma (medyan + üstel ortalama)
 │   ├── dwell.py          Bakarak seçim zamanlayıcısı
 │   ├── recipes.py        Tarif dosyasını okuma ve doğrulama
 │   ├── countdown.py      Mutfak zamanlayıcısı (geri sayım)
 │   ├── sheet_pages.py    Nota sayfalarını resim/PDF'ten okuma
 │   ├── lessons.py        Ders metnini okuma ve doğrulama
-│   └── reading_tracker.py  Paragraf bazında bakış süresi ve geri dönüş sayımı
+│   ├── reading_tracker.py  Paragraf bazında bakış süresi ve geri dönüş sayımı
+│   ├── documents.py      Kullanıcı belgesini (TXT, MD, PDF) okuma ve paragraflara bölme
+│   ├── llm.py            Yerel dil modeliyle (Ollama) zorlanılan paragrafı açıklama
+│   └── validation.py     Doğruluk testi: protokol, rastgele hedefler, kayıt biçimi
 ├── ui/                   Çizimle ilgili parçalar
 │   ├── theme.py          Renkler ve yazı tipleri
-│   ├── widgets.py        Bakarak seçilen buton, ilerleme halkası, imleç, uyarı
+│   ├── widgets.py        Bakarak seçilen buton, ilerleme halkası, imleç, uyarı, duruş göstergesi
+│   ├── icons.py          Menüdeki çizgi ikonlar (tencere, nota, kitap, dişli...)
 │   └── sound.py          Zamanlayıcı bitince çalan uyarı sesi
 ├── screens/              Her ekran ayrı dosyada
 │   ├── base.py           Ortak Screen ve ModeScreen ("Menü" butonu) sınıfları
@@ -52,14 +60,18 @@ bakisla/
 │   ├── menu.py           Ana menü
 │   ├── recipe.py         Mod 1: Tarif Asistanı
 │   ├── sheet_music.py    Mod 2: Nota Sayfası Çevirici
-│   └── reading.py        Mod 3: Okuma Asistanı ve özet ekranı
+│   ├── reading.py        Mod 3: Okuma Asistanı ve özet ekranı
+│   ├── validation.py     Doğruluk testi ekranı (V)
+│   ├── settings.py       Ayarlar ekranı (bakarak değiştirilen tercihler)
+│   └── quick_fix.py      Hızlı düzelt: bir noktaya bakarak kaymayı sıfırlama (R)
 ├── data/
 │   ├── tarifler.json     Örnek tarifler (Mercimek Çorbası, Menemen)
 │   ├── dersler.json      Örnek ders metni (Fotosentez, 5 paragraf)
+│   ├── belgeler/         Okuma Asistanı'na yüklenen belgeler (örnek: Dolaşım Sistemi)
 │   └── notalar/          Örnek nota sayfaları (3 sayfa PNG)
 ├── tools/
 │   ├── ornek_nota_uret.py    Örnek nota sayfalarını üreten araç
-│   └── kalibrasyon_analiz.py Kaydedilen kalibrasyonlarda modelleri karşılaştırır
+│   └── kalibrasyon_analiz.py Kalibrasyon ve doğruluk testi kayıtlarını analiz eder
 ├── models/
 │   └── face_landmarker.task   MediaPipe'ın hazır yüz/iris modeli
 └── docs/
@@ -93,17 +105,39 @@ Uygulama tam ekran açılır. Pencerede çalıştırmak isterseniz `.env.example
 Yüz modeli (`models/face_landmarker.task`) repoda hazır geldiği için kurulumdan sonra
 internet bağlantısı gerekmez.
 
+### Okuma Asistanı için yerel dil modeli (isteğe bağlı)
+
+Okuma Asistanı, zorlandığınız paragrafı bilgisayarınızda çalışan bir dil modeline o anda
+düşündürerek açıklar. Model kurulu değilse uygulama yine çalışır; sadece hazır açıklaması olan
+derslerde o açıklamalar gösterilir.
+
+1. [ollama.com](https://ollama.com/download) adresinden Ollama'yı kurun (ücretsiz, açık kaynak).
+2. Modeli bir kez indirin (~13 GB; indirmeden sonra internet gerekmez):
+   ```powershell
+   ollama pull gpt-oss:20b
+   ```
+3. Ollama arka planda çalışıyor olmalı (kurulumdan sonra kendiliğinden başlar; başlamadıysa
+   `ollama serve`). Uygulama modeli kendisi bulur ve belleğe alır.
+
+Test edilen donanım: Intel i7-13650HX, 48 GB RAM, RTX 4050 (6 GB). Model 6 GB'a sığmadığı için
+bir kısmı işlemcide çalışır; bir açıklama 20-70 saniye sürer. Daha zayıf bir bilgisayarda
+`.env` içinde `BAKISLA_LLM_MODEL` ile daha küçük bir model seçilebilir (düşünmeyen modeller
+için `BAKISLA_LLM_THINK=off`).
+
 ## Kullanım
 
 1. Açılışta kamera görüntünüz ve göz noktalarınız görünür. Yüzünüz 3 saniye
    boyunca algılanınca kalibrasyon kendiliğinden başlar (beklemek istemezseniz Boşluk).
-2. Ekranda sırayla 9 nokta, ardından 4 kontrol noktası çıkar (yaklaşık 28 saniye).
-   Başınızı mümkün olduğunca sabit tutup her noktaya bakın; göz kırpmanız sorun değil.
+2. Ekranda sırayla 9 nokta çıkar; başınızı mümkün olduğunca sabit tutup her noktaya bakın.
+   Sonra ortadaki noktaya bakarken ekrandaki yazıya göre başınızı önce sağa-sola, sonra
+   yukarı-aşağı yavaşça çevirin (5'er saniye). En son 4 kontrol noktası gelir. Toplam ~40 saniye;
+   göz kırpmanız sorun değil. Baş hareketi bölümü, başınızı çevirdiğinizde imlecin kaymamasını sağlar.
 3. Sonuç ekranında ortalama sapma ve kontrol noktalarında nereye bakıldığı (halka) ile
    programın tahmini (dolu nokta) gösterilir. Boşluk ile beklemeden devam edebilirsiniz.
 4. Ardından ana menü açılır. Yeşil daire baktığınız yeri gösterir.
    Bir kutuya bakmaya devam ettikçe halka dolar, dolunca seçim yapılır.
 5. Modlarda sol üstteki **Menü** butonuna 2 saniye bakarak ana menüye dönersiniz.
+6. Ana menünün alt sırasında **Ayarlar**, **Hızlı düzelt** ve **Yeniden kalibre et** butonları vardır.
 
 | Tuş | İşlev |
 |---|---|
@@ -111,8 +145,28 @@ internet bağlantısı gerekmez.
 | `M` | Ana menüye dön |
 | `Q` / `Esc` | Çıkış |
 | `+` / `-` | Seçim süresini 0.25 sn artır / azalt |
+| `R` | Hızlı düzelt: ortadaki noktaya 1 saniye bakarak kaymayı sıfırla |
 | `T` | Fare modu: bakış yerine fare imleci kullanılır (kamerasız test için) |
+| `V` | Doğruluk testi (kalibrasyondan sonra; aşağıya bakın) |
 | `Boşluk` | Açılış ekranında kalibrasyonu hemen başlat |
+
+## Doğruluk testi (V)
+
+Kalibrasyonun zamanla ve duruş değişince ne kadar bozulduğunu ölçer. Kalibrasyondan hemen
+sonra `V` tuşuna basın ve ekrandaki listeyi takip edin:
+
+1. **Hemen:** Boşluk ile başlatın, 10 noktaya bakın (yaklaşık 25 saniye).
+2. **2. dakika:** Kalibrasyondan 2 dakika sonra ses çalar. `V` ile dönüp Boşluk ile başlatın.
+3. **5. dakika:** Aynı şekilde 5. dakikada.
+4. **Öne / arkaya eğilerek:** İlk 5 noktada hafifçe öne eğilin, sonra arkaya yaslanın.
+5. **Sağa / sola kayarak:** İlk 5 noktada sandalyede hafifçe sola, sonra sağa kayın.
+
+Turlar arasında uygulamayı normal kullanabilirsiniz. Bu testte imleç gizlidir; noktalara bakın,
+imleci aramayın. Sonuçlar `kalibrasyon_kayitlari/` klasörüne yazılır ve şu komutla incelenir:
+
+```powershell
+.venv\Scripts\python tools\kalibrasyon_analiz.py
+```
 
 ## Mod 1: Tarif Asistanı
 
@@ -178,8 +232,10 @@ Do majör alıştırmalarıdır.
 
 ## Mod 3: Okuma Asistanı
 
-1. Menüden **Okuma Asistanı** kutusuna bakın. `data/dersler.json` içindeki ders açılır
-   (birden fazla ders varsa önce seçim ekranı gelir).
+1. Menüden **Okuma Asistanı** kutusuna bakın. Seçim ekranında hazır dersler ve
+   `data/belgeler/` klasöründeki belgeler listelenir; okumak istediğinize bakın.
+   **Kendi metninizi okumak için** TXT, MD veya PDF dosyasını uygulama penceresine sürükleyip
+   bırakın: belge hemen açılır ve bir sonraki sefer listede görünür.
 2. Paragraflar alt alta, aralarında geniş boşlukla gösterilir. Metin ekrana sığmazsa
    sayfalara bölünür; sağ alttaki **Sonraki** ile ilerlenir, son sayfada buton **Okumayı bitir** olur.
 3. Program her paragraf için şunları ölçer:
@@ -190,8 +246,16 @@ Do majör alıştırmalarıdır.
    - paragrafa beklenen okuma süresinin 2 katından uzun bakıldıysa, veya
    - paragrafa 3 veya daha fazla kez geri dönüldüyse.
 
-   Butona bakınca paragrafın yerinde, önceden yazılmış basit anlatım açılır.
-   **Asıl metne dön** ile tekrar asıl metne geçilir.
+   Zorlandığınız anlaşıldığı anda yerel dil modeli o paragrafı **arka planda düşünmeye başlar**;
+   butonun altında "model düşünüyor..." ve sonra "açıklama hazır" yazar. Butona bakınca
+   açıklama görünümü açılır:
+   - Üstte paragraf durur; modelin zor bulunabilecek bulduğu kısımların altı çizilir.
+   - Altta modelin açıklaması, model yazdıkça akar.
+   - **D** tuşu modelin düşüncesini gösterir (sunumda modelin nasıl düşündüğünü göstermek için).
+   - **Daha da basit** (sol alt) aynı paragrafı çok daha basit, bir benzetmeyle yeniden anlattırır.
+   - **Metne dön** (sağ alt) okumaya geri döndürür.
+
+   Model çalışmıyorsa ve ders için hazır bir basit anlatım varsa o gösterilir.
 6. Okuma bitince özet ekranı her paragraf için bakış süresini çubuk olarak gösterir.
    Dikey çizgi beklenen okuma süresidir; zorlanılan paragraflar kırmızı çizilir.
 
@@ -199,10 +263,15 @@ Do majör alıştırmalarıdır.
 (`BAKISLA_READING_WPM`). 45 kelimelik bir paragraf için beklenen süre 15 saniye,
 yardımın çıkacağı süre 30 saniyedir. Çok kısa paragraflarda yardım 8 saniyeden önce çıkmaz.
 
-### Kendi ders metninizi eklemek
+### Kendi metninizi eklemek
 
-`data/dersler.json` dosyasına yeni bir ders ekleyin. `basit` alanı yazılmazsa o paragraf
-için yardım butonu çıkmaz ama süre yine ölçülür:
+En kolayı belgeyi pencereye bırakmak ya da `data/belgeler/` klasörüne koymaktır. Belge,
+ekrana ve göz takibine uygun boyutta paragraflara otomatik bölünür (çok kısa satırlar
+birleştirilir, uzun paragraflar cümle sınırından bölünür, PDF'te her sayfada tekrar eden
+üst/alt bilgiler atılır). Taranmış (görüntüden oluşan) PDF'lerde metin olmadığı için okunamaz.
+
+Hazır bir ders yazmak isterseniz `data/dersler.json` dosyasına ekleyin. `basit` alanı, yerel
+model çalışmadığında gösterilecek yedek açıklamadır:
 
 ```json
 {
@@ -214,10 +283,37 @@ için yardım butonu çıkmaz ama süre yine ölçülür:
 }
 ```
 
-## Yüz kaybolursa
+## Başınızı çevirip geri döndüğünüzde
 
-Yüz kameradan çıkarsa ekranın üstünde uyarı belirir ve yüz geri gelene kadar
-hiçbir seçim yapılmaz.
+Mutfakta ya da çalarken ekrandan başınızı çevirmeniz normaldir. Uygulama bunu şöyle karşılar:
+
+1. Yüz kameradan çıkınca üstte uyarı belirir ve yüz geri gelene kadar hiçbir seçim yapılmaz.
+2. Yüz geri gelince ilk 0,35 saniye bakış noktası kullanılmaz; yüz yeniden bulunurken ilk kareler
+   sıçrayabilir ve imleç bir an yanlış bir butona düşebilir.
+3. Başınız kalibrasyondaki yerden belirgin uzaklaştıysa (2 cm kayma, 8° dönme ya da %12 yaklaşma)
+   üstte bir **duruş göstergesi** çıkar: halka kalibrasyondaki yerinizi, nokta şu anki başınızı
+   gösterir ve "Biraz sağa kayın" gibi bir yön yazar. Noktayı halkaya getirince uyarı kaybolur.
+4. Hâlâ küçük bir kayma varsa **Hızlı düzelt** (`R` ya da menüdeki buton): ortadaki noktaya 1 saniye
+   bakarsınız, kayma sıfırlanır ve kaldığınız ekrana dönersiniz. Yeniden kalibrasyondan çok daha kısadır.
+5. **Kendini düzelt** açıkken her bakarak seçimde küçük kaymalar kendiliğinden düzeltilir (kullanıcı
+   butonun ortasına bakıyordu varsayımıyla, sınırlı ve yavaşça).
+
+## Ayarlar ekranı
+
+Menüdeki **Ayarlar** butonuyla açılır; her tercih büyük bir karttır, karta bakınca değer bir
+sonrakine geçer. Seçimler `kullanici_ayarlari.json` dosyasına kaydedilir (repoya gitmez) ve bir
+sonraki açılışta hatırlanır.
+
+| Tercih | Seçenekler |
+|---|---|
+| Seçim süresi | 1 – 3 saniye |
+| İmleç hareketi | sakin / dengeli / hızlı |
+| Bakış imleci | göster / gizle |
+| İmleç boyutu | küçük / orta / büyük |
+| Tema | açık / koyu |
+| Ses | açık / kapalı |
+| Duruş uyarısı | açık / kapalı |
+| Kendini düzelt | açık / kapalı |
 
 ## Ayarlar
 
@@ -232,11 +328,18 @@ Ayarlar ortam değişkenlerinden okunur. En kolay yol `.env.example` dosyasını
 | `BAKISLA_SHEET_DWELL_SECONDS` | `2.0` | Nota Çevirici'de sayfa çevirme süresi (sn) |
 | `BAKISLA_SHEET_DIR` | `data/notalar` | Notaların okunduğu klasör |
 | `BAKISLA_READING_WPM` | `180` | Okuma Asistanı'nda dakikada okunan kelime varsayımı |
+| `BAKISLA_DOCS_DIR` | `data/belgeler` | Okuma Asistanı belgelerinin klasörü |
+| `BAKISLA_LLM_ENABLED` | `1` | `0` yapılırsa yerel dil modeli kullanılmaz |
+| `BAKISLA_LLM_MODEL` | `gpt-oss:20b` | Ollama'daki model adı |
+| `BAKISLA_LLM_THINK` | `medium` | Düşünme düzeyi: `low`, `medium`, `high`, `off` |
+| `BAKISLA_LLM_URL` | `http://127.0.0.1:11434` | Ollama adresi; güvenlik için yalnızca bu bilgisayar kabul edilir |
 | `BAKISLA_SMOOTHING` | `0.25` | Yumuşatma katsayısı; küçük değer daha sakin imleç |
 | `BAKISLA_FULLSCREEN` | `1` | `0` yapılırsa pencere modunda açılır |
+| `BAKISLA_CALIBRATION_HISTORY` | `0` | Yeni kalibrasyona katılacak önceki kalibrasyon sayısı (deneysel) |
 | `BAKISLA_SAVE_CALIBRATION` | `1` | Kalibrasyonun ham sayılarını `kalibrasyon_kayitlari/` klasörüne yazar (görüntü yazılmaz) |
 
 Hatalı bir değer girilirse program çökmez; konsola uyarı yazıp varsayılanı kullanır.
+Ayarlar ekranından kaydedilen tercihler (`kullanici_ayarlari.json`) `.env`'deki seçim süresinin önüne geçer.
 
 ## Nasıl çalışıyor? (kısaca)
 
@@ -264,8 +367,9 @@ Ayrıntılı anlatım: [docs/kod-aciklamasi.md](docs/kod-aciklamasi.md)
   çok uzakta gözler kamerada birkaç piksele düşer.
 - **Kamera hizası:** Kamera gözünüze yakın yükseklikte olsun. Laptop'u kitap gibi bir şeyle
   biraz yükseltmek dikey doğruluğu belirgin şekilde artırır.
-- **Baş sabit:** Kalibrasyondan sonra başınızı mümkün olduğunca aynı yerde tutun. Oturuş
-  pozisyonunuz değiştiyse `C` ile yeniden kalibre edin (10 saniye sürer).
+- **Baş sabit:** Kalibrasyondan sonra başınızı mümkün olduğunca aynı yerde tutun. Duruş göstergesi
+  çıkarsa noktayı halkaya getirin; küçük kayma kalırsa `R` (hızlı düzelt). Oturuşunuz tamamen
+  değiştiyse `C` ile yeniden kalibre edin.
 - **Gözlük:** Gözlükteki ışık yansıması irisi kapatabilir. Ekranın parlaklığını biraz kısmak
   veya başı hafifçe aşağı eğmek yansımayı azaltır. Gerekirse gözlüksüz kalibre edip gözlüksüz kullanın;
   kalibrasyon ve kullanım aynı koşulda olmalı.
@@ -287,6 +391,9 @@ Ayrıntılı anlatım: [docs/kod-aciklamasi.md](docs/kod-aciklamasi.md)
 - Ekran kenarındaki butonlar (Menü, sayfa çevirme, zamanlayıcı) ekranın biraz dışına bakıldığında da
   seçilir; bakış noktası ekran kenarına sabitlendiği için köşeler kolay hedeflerdir.
 - Büyük kafa hareketlerinde kalibrasyon bozulur.
+- Yerel dil modeli bazen tuhaf bir benzetme ya da küçük bir hata yapabilir; açıklamalar ders kitabının
+  yerine geçmez. Model düşünürken işlemci yoğun çalıştığı için göz takibi saniyede ~20 kareden ~15
+  kareye düşer (seçimler 1,5 saniye sürdüğü için kullanımda fark edilmez).
 
 ## Kullanılan açık kaynak kütüphaneler
 
@@ -294,7 +401,10 @@ Ayrıntılı anlatım: [docs/kod-aciklamasi.md](docs/kod-aciklamasi.md)
 - [OpenCV](https://opencv.org/) (Apache 2.0): kamera ve görüntü işleme
 - [NumPy](https://numpy.org/) (BSD): regresyon ve hesaplamalar
 - [Pygame](https://www.pygame.org/) (LGPL): tam ekran arayüz
-- [PyMuPDF](https://github.com/pymupdf/PyMuPDF) (AGPL): PDF nota sayfalarını resme çevirme
+- [PyMuPDF](https://github.com/pymupdf/PyMuPDF) (AGPL): PDF nota sayfalarını resme çevirme, PDF belgelerden metin okuma
+- [Ollama](https://github.com/ollama/ollama) (MIT): yerel dil modelini çalıştırma; uygulama Python'un
+  kendi `urllib` modülüyle bağlanır, ek kütüphane gerekmez
+- [gpt-oss-20b](https://huggingface.co/openai/gpt-oss-20b) (Apache 2.0): Okuma Asistanı'nda açıklamaları üreten açık ağırlıklı model
 
 `models/face_landmarker.task` dosyası Google'ın MediaPipe modelidir ve
 Apache 2.0 lisansıyla dağıtılır; değiştirilmeden kullanılmıştır.

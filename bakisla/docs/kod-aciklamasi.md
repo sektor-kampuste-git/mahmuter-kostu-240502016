@@ -50,7 +50,9 @@ Böylece:
 İki gözün değerlerinin ortalaması alınır. Göz kapakları arasındaki mesafe çok küçükse
 göz kırpılıyor kabul edilir ve o kare kullanılmaz.
 
-Her örnekte ayrıca başın duruşu da saklanır (`head_pose`), bkz. 4. bölüm. Kameranın
+Her örnekte ayrıca başın duruşu da saklanır (`head_pose`), bkz. 4. bölüm. Ölçüm ve analiz için
+modele girmeyen ek bilgiler de tutulur: başın 3 açısı ve 3 yönde konumu (`full_pose`), iki gözün
+dış köşeleri arası piksel (kameraya uzaklık göstergesi), yüz bölgesinin ortalama parlaklığı ve FPS. Kameranın
 çözünürlüğünü 1280x720'ye çıkarmak denendi ama bu kamerada hız saniyede 28 kareden 10 kareye
 düştüğü için 640x480'de kalındı.
 
@@ -60,9 +62,12 @@ düştüğü için 640x480'de kalındı.
 2. dereceden bir polinom kullanılıyor. Her eksen için ayrı bir denklem var:
 
 ```
-ekran_x = a0 + a1·x + a2·y + a3·x·y + a4·x² + a5·baş_dönüşü
-ekran_y = b0 + b1·x + b2·y + b3·x·y + b4·x² + b5·göz_açıklığı + b6·üst_kapak
+ekran_x = a0 + a1·x + a2·y + a3·x·y + a4·x²                                  (+ a5·baş_dönüşü)
+ekran_y = b0 + b1·x + b2·y + b3·x·y + b4·x² + b5·göz_açıklığı + b6·üst_kapak  (+ b7·baş_eğimi)
 ```
+
+Parantez içindeki baş terimleri yalnızca kalibrasyondaki "baş hareketi" bölümünde baş yeterince
+hareket ettiyse kullanılır (aşağıda "Baş çevirince imleç neden uçuyordu?").
 
 - Katsayılar **en küçük kareler** yöntemiyle bulunur. NumPy ile:
   `katsayılar = (Aᵀ·A + λ·I)⁻¹ · Aᵀ · hedefler`
@@ -73,18 +78,76 @@ ekran_y = b0 + b1·x + b2·y + b3·x·y + b4·x² + b5·göz_açıklığı + b6�
   (kayıtlarda noktalar arası standart sapma x için 0.057, y için 0.011). Bu kadar zayıf bir
   sinyalde y² terimi gerçek bir eğriliği değil gürültüyü öğreniyordu (aşağıdaki tabloya bakın).
 
-### Ek terimler: yatayda baş, dikeyde göz kapağı
+### Ek terimler: göz kapağı ve baş duruşu
 
-- **Yatay denklemde baş dönüşü:** Göz aynı yerde dursa bile baş birkaç derece sağa-sola dönünce
-  bakılan nokta kayar. MediaPipe her karede başın 3B dönüşüm matrisini veriyor
-  (`eye_tracker.head_pose`); buradan başın sağa-sola dönüş açısı alınıyor.
 - **Dikey denklemde göz kapağı:** Göz aşağı bakınca üst kapak da iner, yukarı bakınca kalkar.
   İrisin dikey hareketi küçük olduğu için üst kapağın konumu ve gözün açıklığı dikey bakışa
   güçlü bir ek ipucu veriyor (`eye_tracker._eye_features`).
+- **Baş duruşu (yatayda dönüş, dikeyde eğim):** Göz aynı yerde dursa bile baş birkaç derece
+  dönünce bakılan nokta kayar. MediaPipe her karede başın 3B dönüşüm matrisini veriyor
+  (`eye_tracker.head_pose`). Bu terimler sadece öğrenilebiliyorsa kullanılır (sonraki başlık).
 
-Her eksene sadece ona yararlı terimleri vermek, gereksiz terimlerin gürültü öğrenmesini engelliyor.
 Ek terimler iris terimlerinden biraz daha çok cezalandırılıyor; işe yaramadıkları bir kalibrasyonda
 katsayıları küçük kalıyor.
+
+### Baş çevirince imleç neden uçuyordu?
+
+Kullanıcı başını bir yere çevirdiğinde imlecin kaybolduğunu söyledi. Önceki sürümde yatay denklemde
+"baş dönüşü" terimi her zaman vardı ve katsayısı kalibrasyondan öğreniliyordu. Kalibrasyonda ise
+baş neredeyse hiç dönmüyor; bu veriden "baş 1° dönünce imleç ne kadar kayar" öğrenilemiyor.
+10 gerçek kalibrasyonda, öğrenilen katsayıya göre **başın 5° dönmesinin imleçte yarattığı kayma**:
+
+| Kalibrasyon | Baş dönüşünün std'si | 5° dönüşün etkisi |
+|---|---|---|
+| 205355 | 0.4° | 548 px |
+| 213500 | 0.5° | **992 px** |
+| 213608 | 1.2° | 137 px |
+| 211603 | 1.6° | 208 px |
+| Fiziksel beklenti (42 cm, 55.7 px/cm) | – | ≈ 205 px |
+
+Aynı hareket bir kalibrasyonda 137 px, diğerinde 992 px kayma sayılıyordu; katsayı rastgeleydi.
+Geçmiş kalibrasyonlar eklenince de düzelmedi (−396 ile +330 px arası, işareti bile değişiyor):
+hiçbir kayıtta "hedef sabitken baş dönüyor" verisi yoktu.
+
+**Çözüm:**
+1. Baş terimi, öğrenilebilir olmadıkça modele girmiyor. Böylece rastgele katsayı kalmıyor.
+2. Kalibrasyona ~10 saniyelik bir **baş hareketi bölümü** eklendi (5. bölüm). Kullanıcı ortadaki
+   noktaya bakarken başını sağa-sola, sonra yukarı-aşağı çeviriyor. Hedef sabit olduğu için bu veri,
+   baş dönünce gözün ne kadar ters döndüğünü doğrudan gösteriyor. Baş terimleri sadece bu bölümde
+   başın dönüşü ve eğimi en az 2° standart sapma gösterdiyse kullanılıyor.
+3. Baş bölümünde iris bilerek çok değiştiği için bu örneklere aykırı temizliği uygulanmıyor;
+   tek bir noktanın eğitimi ezmemesi için en fazla 60 örneğe seyreltiliyor.
+
+**Ölçüm (gerçek kayıtlar, 1 doğrulama turu):** Serbest baş teriminin kaldırılması, t0 doğrulama
+turunda hatayı 176 → 156 px'e indirdi. Baş bölümünün gerçek etkisi henüz ölçülmedi (eski
+kayıtlarda bu bölüm yok). Sahte bir kullanıcıyla yapılan testte, başı 6° dönük doğrulama turlarında
+hata baş bölümü olmadan 142-155 px, baş bölümüyle 5-6 px çıktı. Bu sadece kodun doğru çalıştığını
+gösterir; gerçek etki temiz testle ölçülecek.
+
+### Duruş değişince: oturumlar arası hata
+
+Zamanla bozulmanın nedenini anlamak için her kalibrasyon başka bir kalibrasyonun noktalarında
+denendi (oturumlar arasında kullanıcının oturuşu değişiyor):
+
+| Ölçüm | Ortalama | Medyan |
+|---|---|---|
+| Kendi oturumunda (dışarıda bırakma) | ~160 px | – |
+| Başka bir oturumun duruşunda | 578 px | 503 px |
+| Aynısı, tek noktayla sabit kayma düzeltilirse | 440 px | 386 px |
+| Aynısı, ideal 3+ noktalı (afin) düzeltmeyle | 217 px | 179 px |
+
+- Oturumlar arasında başın eğimi 0.7°-10.9°, yüksekliği ~15 cm aralığında değişiyor.
+- Dikey kayma en çok **göz kapağı özelliğindeki değişimle** ilişkili (r = 0.84): kapak, oturum içinde
+  dikey bakışı iyi ayırt ediyor ama baş eğimi değişince görüntüdeki yeri de kayıyor.
+- Tek noktalık ofset düzeltmesi yetmiyor, çünkü ölçek de değişiyor.
+
+**Önceki kalibrasyonları da kullanmak** (o anki kalibrasyon ×3 + son 3 kalibrasyon), zaman sırasıyla
+"bir sonraki oturumun duruşunda" hatayı 9 durumun 7'sinde azalttı (ortalama 609 → 415 px, medyan
+508 → 423 px). Ama kalibrasyon anındaki hatayı ~150'den ~200 px'e çıkardı ve tek gerçek doğrulama
+turunda (t0) kötüleştirdi (156 → 174 px). Kanıt çelişkili ve az olduğu için özellik yazıldı ama
+**varsayılan olarak kapalı** (`BAKISLA_CALIBRATION_HISTORY=0`); karar doğruluk testiyle verilecek.
+Baş terimlerini (konum ve açı) serbestçe eklemek ise uç bir duruşta hatayı 5.900 px'e çıkardığı için
+denendi ve bırakıldı.
 
 ### Hata ölçümü ve güvenlik kontrolü (`fit_calibration`)
 
@@ -96,8 +159,10 @@ Köşeler atlanıyor çünkü köşe dışarıda kalınca model onu ancak tahmin
 (ekstrapolasyon) bulabiliyor ve bu hatayı abartıyor.
 
 Aynı ölçüm "sadece göz" modeli için de yapılıyor. Baş veya kapak ölçümü bir kalibrasyonda bozuk
-gelirse (ör. kötü ışık) daha basit model daha iyi çıkar ve o kullanılır. Kullanıcı kayıtlarında
-bu hiç olmadı; tam model her seferinde en az onun kadar iyiydi.
+gelirse (ör. kötü ışık) daha basit model daha iyi çıkar ve o kullanılır.
+
+> Bu ölçüm kalibrasyonun kendi birkaç saniyesinden geliyor; zamanla veya duruş değişince oluşan
+> hatayı göremez. Model seçenekleri arasındaki asıl karar doğruluk testiyle verilir (5b. bölüm).
 
 ### Aykırı örnek temizleme (`remove_outliers`)
 
@@ -148,7 +213,9 @@ Kayıtlardan çıkan diğer sonuçlar:
 
 ## 5. Kalibrasyon ekranı: `screens/calibration.py`
 
-9 eğitim noktası (3x3 ızgara) ve ardından ızgaranın arasına düşen 4 kontrol noktası gösterilir.
+Sıra: 9 eğitim noktası (3x3 ızgara), ortadaki noktada iki **baş hareketi** bölümü (önce sağa-sola
+çevirme, sonra yukarı-aşağı eğme; her biri 5 sn), en son ızgaranın arasına düşen 4 kontrol noktası.
+Toplam yaklaşık 40 saniye. Baş hareketi bölümünün nedeni 4. bölümde anlatıldı.
 Izgara ekran kenarına yakındır (yatayda %5, dikeyde %6 içeride). İlk sürümde %8-10 içerideydi;
 köşedeki butonlar (Menü, sayfa çevirme) kalibre edilen alanın dışında kaldığı için oralarda tahmin
 dışarı taşıyordu ve kullanıcı ekranın dışına bakmak zorunda kalıyordu.
@@ -158,7 +225,7 @@ Her nokta için üç aşama vardır:
 |---|---|---|
 | Hareket | 0.6 sn | Nokta bir önceki yerden yenisine kayar, göz onu takip eder |
 | Bekleme | 0.45 sn | Göz yeni noktaya oturur, bu sırada veri alınmaz |
-| Kayıt | 1.1 sn | Nokta küçülürken iris ve baş bilgisi kaydedilir |
+| Kayıt | 1.1 sn (baş bölümünde 5 sn) | Nokta küçülürken iris ve baş bilgisi kaydedilir |
 
 - Yüz kaybolursa süre durur, yüz geri gelince kaldığı yerden devam eder.
 - Göz kırpılan kareler zaten atıldığı için kullanıcı rahatça göz kırpabilir; ekranda bu yazıyor.
@@ -170,7 +237,75 @@ Her nokta için üç aşama vardır:
 - **Kayıt:** Her kalibrasyonun ham sayıları `kalibrasyon_kayitlari/` klasörüne JSON olarak yazılır
   (görüntü kaydedilmez, klasör `.gitignore`'da). `tools/kalibrasyon_analiz.py` bu kayıtlarla modelleri
   yeniden karşılaştırır; kalibrasyon kodu değiştiğinde kimsenin tekrar kalibrasyon yapmasına gerek kalmadan
-  yeni kodun daha iyi olup olmadığı ölçülebilir.
+  yeni kodun daha iyi olup olmadığı ölçülebilir. Her kalibrasyonun bir **kimliği** vardır
+  (bitiş tarihi ve saati, ör. `20261027_212812`). Kayıtta model girdisinin (`ornekler`, 8 sütun)
+  yanında analiz için ek ölçümler de tutulur (`ek_ornekler`: roll, uzaklık, parlaklık, FPS).
+  Eski kayıtlarda kimlik ve ek ölçüm yoktur; analiz aracı bunları dosya adından kimlik çıkararak okur.
+
+## 5b. Doğruluk testi: `screens/validation.py`, `core/validation.py`
+
+**Neden gerekli?** Kalibrasyon içindeki "tek tek dışarıda bırakma" ölçümünde eğitim ve test verisi
+aynı birkaç saniyeden gelir. Kullanıcı birkaç dakika sonra biraz öne eğilirse veya yana kayarsa
+oluşan hatayı bu ölçüm hiç göremez. Kalibrasyondan hemen sonra iyi görünen sonucun kullanımda
+bozulmasının nedeni bu yüzden ölçülemiyordu.
+
+**Nasıl çalışır?** Kalibrasyondan sonra `V` tuşu doğruluk testini açar. Her turda kalibrasyon
+noktalarından uzak, rastgele 10 hedef gösterilir. Her hedefte nokta kayar (0.6 sn), göz otursun
+diye beklenir (0.6 sn), sonra 1 saniye boyunca kayıt alınır. İmleç bu testte gizlidir;
+kullanıcı imleci kovalamaz, hedefe bakar.
+
+| Tur | Ne zaman | Duruş |
+|---|---|---|
+| 1. Hemen | Kalibrasyondan hemen sonra | Normal |
+| 2. 2. dakika | En erken 2. dakikada | Normal |
+| 3. 5. dakika | En erken 5. dakikada | Normal |
+| 4. Öne / arkaya eğilerek | 5. dakikadan sonra | İlk 5 hedef öne eğilerek, son 5 arkaya yaslanarak (~10 cm) |
+| 5. Sağa / sola kayarak | 5. dakikadan sonra | İlk 5 hedef sola, son 5 sağa kayarak (~10 cm) |
+
+Turlar arasında uygulama normal kullanılabilir; sıradaki tur hazır olunca ses çalar.
+Yeniden kalibrasyon (`C`) testi sıfırlar, çünkü turlar belirli bir kalibrasyona bağlıdır.
+
+**Kayıt:** Her tur `kalibrasyon_kayitlari/dogrulama_<tur>_<tarih>.json` dosyasına, kalibrasyonun
+kimliğiyle (`kalibrasyon_kimligi`) yazılır. Her örnek bir satırdır:
+
+| Sütunlar | Anlamı |
+|---|---|
+| `zaman_sn` | Kalibrasyon bittikten sonra geçen süre |
+| `hedef_x/y`, `tahmin_x/y`, `imlec_x/y` | Hedef, modelin ham tahmini, ekrandaki yumuşatılmış imleç |
+| `iris_x/y`, `goz_acikligi`, `ust_kapak` | Ham göz özellikleri (modeli yeniden kurup tekrar tahmin etmek için) |
+| `yaw`, `pitch`, `roll`, `tx`, `ty`, `tz` | Başın 3 açısı (radyan) ve 3 yönde konumu (cm) |
+| `goz_arasi_px` | Dış göz köşeleri arası piksel: kameraya uzaklık göstergesi |
+| `parlaklik` | Yüz bölgesinin ortalama gri tonu (0-255) |
+| `fps` | O anki işleme hızı |
+
+Ham özellikler kaydedildiği için model değiştiğinde aynı doğrulama verisiyle önce/sonra
+karşılaştırma yapılabilir; kimsenin testi tekrarlaması gerekmez.
+
+### Analiz: `tools/kalibrasyon_analiz.py`
+
+| Bölüm | Ne gösterir |
+|---|---|
+| 1. Kalibrasyon içi hata | Eski ölçüm (ek bilgi). Zamanla kaymayı göremez. |
+| 2. Doğrulama turları | Her tur için ortalama/medyan hata, yatay ve dikey ayrı, t0'a göre artış yüzdesi. "yeniden_hesap" sütunu, modelin kayıttan tekrar kurulup aynı sonucu verdiğinin kontrolüdür. |
+| 3. Hatanın bileşenleri | **Sabit kayma**: tüm hedeflerde ortalama (tahmin − hedef); hepsi aynı yöne kaymışsa büyüktür. **Kayma payı**: toplam hatanın ne kadarının bu sabit kaymadan geldiği. **Kazanç**: her eksende `tahmin = a + kazanç × hedef` doğrusunun eğimi; 1'den küçükse tahminler ortaya sıkışmış, büyükse açılmış. **Kalan**: kayma ve ölçek düzeltildikten sonra kalan hata. **Titreme**: aynı hedefe bakarken kare kare tahminlerin standart sapması. |
+| 4. Kaymanın nedeni | Her hedefteki hata ile baş açıları, konumu, uzaklık, parlaklık ve zamanın kalibrasyon anına göre değişimi arasındaki Pearson korelasyonu (r). Değişkenler, açıkladıkları hata payına (r²) göre sıralanır. |
+| 5. Model seçenekleri | Aynı doğrulama turlarında, modeli kayıttan yeniden kurarak dört seçeneği karşılaştırır: sadece kendi kalibrasyonu / önceki 3 kalibrasyonla birlikte × baş bölümü kullanılarak / kullanılmadan. Model kararları bu tabloya göre verilir. |
+
+**Araç önce sahte veriyle sınandı.** Sahte kullanıcıya bilerek iki neden eklendi: zamanla ve
+eğilince kameraya yaklaşma (tz → dikey hata) ve yana kayma (tx → yatay hata). Analiz ikisini de
+buldu:
+
+| Değişken | r (yatay hata) | r (dikey hata) |
+|---|---|---|
+| tz (öne/arkaya) | 0.01 | **1.00** |
+| tx (yana kayma) | **−0.99** | 0.00 |
+| zaman | −0.03 | 0.07 |
+
+2. ve 5. dakikadaki hatanın %99-100'ü "sabit kayma" olarak ayrıldı. Eğilme turunda ise iki yöne
+eğildiği için kaymalar birbirini götürdü; hata "kalan" ve dikey kazanç sütunlarında göründü.
+Gerçek kullanıcı verisiyle yapılacak analiz bu bölüme eklenecek. İlk gerçek tur (t0, 10 hedef)
+kalibrasyondan 1.3 dakika sonra yapıldı: ortalama 177 px, bunun 96 px'i bütün hedeflerde sola doğru
+sabit kayma; başın dönüşü kalibrasyondakinden 3-6° farklıydı. Tek turla sonuç çıkarılmadı.
 
 ## 6. Bakış takibi ve yumuşatma: `core/gaze_tracker.py`, `core/smoothing.py`
 
@@ -183,6 +318,50 @@ Yumuşatma iki adımdır:
 - **Medyan (son 5 nokta):** tek karelik ani sıçramaları siler.
 - **Üstel hareketli ortalama:** `yeni = eski + α·(ölçüm − eski)`.
   α küçükse imleç sakin ama biraz gecikmeli, büyükse hızlı ama titrek olur.
+
+## 6b. Başını çevirip geri dönünce: `core/drift.py`, `core/pose_monitor.py`
+
+Kullanıcı yemek yaparken ya da çalarken ekrandan başını çevirir. Geri döndüğünde baş tam olarak
+kalibrasyondaki yerde olmaz; 4. bölümdeki ölçümler duruş değişiminin hatanın en büyük kaynağı
+olduğunu gösterdi. Bunun için dört katman var:
+
+| Katman | Ne yapar | Nerede |
+|---|---|---|
+| Yeniden yakalama beklemesi | Yüz geri gelince ilk 0,35 sn bakış noktası verilmez; MediaPipe yüzü yeniden bulurken ilk kareler sıçrar | `GazeTracker.update` |
+| Duruş göstergesi | Baş kalibrasyondaki yerden 2 cm kaydıysa, 8° döndüyse ya da %12 yaklaştı/uzaklaştıysa yön gösterir ("Biraz sağa kayın") | `PoseMonitor`, `draw_pose_banner` |
+| Hızlı düzelt | Ortadaki noktaya 1 sn bakılır; ham tahminlerin medyanı ile noktanın farkı ofset olur | `DriftCorrector.anchor`, `screens/quick_fix.py` |
+| Kendini düzelt | Her bakarak seçimde, kullanıcı butonun ortasına bakıyordu varsayımıyla ofset %25 güncellenir | `DriftCorrector.learn`, `App._on_gaze_selection` |
+
+**Neden 2 cm?** Baş 1 cm kayınca, göz aynı noktaya bakmak için döner ve model bunu ekranda yaklaşık
+1 cm'lik (≈50 piksel) bir kayma olarak görür. 2 cm ≈ 100 px, yani butonun yarısından fazlası.
+
+**Yanlış öğrenmeye karşı önlemler (kendini düzelt):**
+- Ofset ekran genişliğinin en fazla %12'si olabilir.
+- Bir seçimdeki fark şu anki ofsetten çok uzaksa (ekranın %10'u) o seçim yok sayılır.
+- Sadece küçük butonlardan öğrenilir (ekranın %6'sından küçük); büyük kutunun herhangi bir yerine bakılmış olabilir.
+- Son 0,8 saniyenin ham tahminlerinin medyanı kullanılır; göz kırpma ve titreme etkilemez.
+
+**Titreme olmasın diye:** Duruş uyarısı ancak sapma 0,7 sn sürerse çıkar ve puan 0,8'in altına
+inince kaybolur (histerezis). Gerçek kamerada sabit otururken duruş puanı ortalama 0,14, en fazla
+0,27 ölçüldü (sınır 1,0); yani boşuna uyarı çıkmıyor. Duruş ölçümünün titremesi: dönüş 0,15°,
+eğilme 0,6°, yana kayma 0,03 cm.
+
+**Simülasyon sonuçları.** Göz ölçümleri baş konumuna fiziksel olarak bağlı sahte bir kullanıcı
+(baş kayınca göz aynı noktaya bakmak için döner; baş konumu modelin girdisi değil) kalibre edildi,
+sonra başını çevirip 3 sn sonra farklı bir duruşla döndü. 9 test noktasında ortalama hata:
+
+| Durum | Hata |
+|---|---|
+| Kalibrasyon duruşunda | 3 px |
+| 2,5 cm yana, 1,5 cm aşağı, 4° dönük geri döndü, düzeltme yok | 136 px (duruş puanı 1,25, ipucu: "Biraz sağa kayın") |
+| Hızlı düzeltten sonra | 7 px |
+| Küçük kayma (1,2 cm, uyarı sınırının altında), düzeltme yok | 66 px |
+| Aynı durumda 6 bakarak seçimden sonra (kullanıcı hiçbir şey yapmadan) | 11-17 px (iki deneme) |
+| Göstergeyi izleyip eski duruşa dönünce | 3-7 px |
+
+Seçimlerden öğrenme yalnızca küçük kaymaları düzeltir: 136 px'lik kaymada bakış noktası ayar
+kartlarının dışına düştüğü için seçim hiç yapılamadı. Büyük kayma için duruş göstergesi ve hızlı
+düzelt gerekir. Bu sayılar sentetik veridir; gerçek etki doğruluk testiyle (5b) ölçülmelidir.
 
 ## 7. Bakarak seçim: `core/dwell.py`, `ui/widgets.py`
 
@@ -215,12 +394,30 @@ bilmeden bu metotları çağırır. Yeni bir ekran eklemek mevcut kodu değişti
   burada yazdık; her mod bunu tekrar yazmak zorunda kalmıyor.
 - `IntroScreen`: kamera önizlemesi ve talimatlar. Yüz 3 saniye görünürse kalibrasyon başlar,
   böylece kullanıcının klavyeye dokunması gerekmez.
-- `MenuScreen`: üç büyük kutu. Kutuların büyük olmasının sebebi webcam'in hassasiyetinin düşük olması.
+- `MenuScreen`: üç büyük mod kutusu (ikon ve mod rengiyle) ve altta üç araç butonu (Ayarlar,
+  Hızlı düzelt, Yeniden kalibre et). Kutuların büyük olmasının sebebi webcam'in hassasiyetinin düşük olması.
+- `SettingsScreen`: 8 tercih kartı. Küçük "+/-" butonlarını gözle tutturmak zor olduğu için her tercih
+  büyük bir kart; karta bakınca değer bir sonrakine geçer. Tercihler `core/preferences.py` ile
+  `kullanici_ayarlari.json` dosyasına yazılır.
+- `QuickFixScreen`: tek noktayla kayma düzeltme (6b).
+
+### Arayüzün canlılığı (`ui/theme.py`, `ui/icons.py`, `ui/widgets.py`)
+
+| Özellik | Nasıl |
+|---|---|
+| Açık / koyu tema | `theme.apply_theme`: iki palet; ekranlar renkleri her çizimde `theme.X` olarak okuduğu için palet değişince her şey bir sonraki karede yeni renkle çizilir |
+| Mod renkleri | Tarif kiremit, nota mavi, okuma yeşil, araçlar mor; kutu çerçeveleri, ikonlar ve başlık çizgisi bu renkte |
+| İkonlar | Resim dosyası ya da emoji yerine pygame çizimi (tencereden buhar yükselir, dişli yavaşça döner) |
+| Buton geri bildirimi | `hover_level` 0'dan 1'e ~0,17 sn'de kayar: renk karışır, buton hafifçe yükselir, gölgesi belirginleşir |
+| Ekran geçişi | Yeni ekran 0,25 sn'de zemin renginden belirir |
+| Bilgi mesajı | Aşağıdan kayarak gelir, sonunda solar |
+| Bakış imleci | Yumuşak parıltılı daire; boyutu ve görünürlüğü Ayarlar'dan seçilir |
+| Menü arka planı | Zemine çok yakın renkte, çok yavaş kayan büyük daireler |
 
 ## 9. Ana döngü: `app.py`
 
 Saniyede 60 kez:
-1. Klavye olaylarını işle (`C`, `M`, `Q`, `+`, `-`, `T`).
+1. Klavye olaylarını işle (`C`, `M`, `Q`, `R`, `+`, `-`, `T`, `V`) ve pencereye bırakılan dosyayı aç.
 2. Bakış noktasını güncelle (fare modundaysa fare konumunu kullan).
 3. Aktif ekranın `update` metodunu çağır. Yüz yoksa ekrana bakış noktası yerine `None`
    gönderilir, böylece hiçbir buton dolmaz.
@@ -339,7 +536,8 @@ Notanın dikey yeri `y = alt_çizgi - konum × (çizgi_aralığı / 2)` ile hesa
 
 ## 13. Mod 3: Okuma Asistanı
 
-İlgili dosyalar: `screens/reading.py`, `core/reading_tracker.py`, `core/lessons.py`, `data/dersler.json`
+İlgili dosyalar: `screens/reading.py`, `core/reading_tracker.py`, `core/lessons.py`, `core/documents.py`,
+`core/llm.py`, `data/dersler.json`, `data/belgeler/`
 
 ### Neden paragraf düzeyinde?
 
@@ -369,15 +567,96 @@ zorlandı = süre > max(8 sn, 2 × beklenen_süre)  veya  geri_dönüş >= 3
 Bu sınıf Pygame kullanmadığı için ekran olmadan da test edilebilir: sahte paragraf numaraları
 verilip sonuçlar kontrol edilebilir.
 
+### Kullanıcı belgesi: `core/documents.py`
+
+Kullanıcı kendi metnini okuyabilir: TXT, MD veya PDF dosyasını pencereye sürükleyip bırakır
+(Pygame `DROPFILE` olayı, `app._open_dropped_file`) ya da `data/belgeler/` klasörüne koyar.
+Bırakılan dosya bu klasöre kopyalanır; aynı adda dosya varsa adın sonuna sayı eklenir, eski
+dosyanın üzerine yazılmaz. Okuma paragraf düzeyinde olduğu için metin önce ekrana uygun
+paragraflara getirilir:
+
+| Adım | Neden |
+|---|---|
+| TXT: boş satırlardan böl; MD: `#`, `*` gibi işaretleri temizle | Paragraf sınırlarını bulmak |
+| PDF: PyMuPDF ile metin blokları, sayfaların %30'undan fazlasında tekrar eden bloklar atılır | Her sayfadaki okul adı, ders kodu, sayfa numarası metne karışmasın |
+| 15 kelimeden kısa parçalar sonrakiyle birleştirilir | Başlıklar ve tek satırlar ayrı "paragraf" olmasın |
+| 90 kelimeden uzun paragraflar cümle sınırından bölünür | Bir paragraf ekranı kaplamasın; göz takibi paragrafı ayırt edebilsin |
+| Kısa ilk satır başlık olarak alınır (PDF'te önce dosyanın başlık bilgisi) | Ekranda dosya adı yerine belgenin kendi başlığı görünsün |
+
+Sonuç `core/lessons.py`'deki `Lesson` sınıfıdır; ekran ders ile kullanıcı belgesini ayırt etmez.
+
+### Yerel dil modeli: `core/llm.py`
+
+Önceki sürümde "daha basit anlatım" her paragraf için önceden elle yazılıyordu; kullanıcının
+kendi belgesinde böyle bir metin olamaz. Şimdi açıklamayı bilgisayarda çalışan bir dil modeli
+o anda üretir. Model **Ollama** ile çalışır, uygulama ona Python'un kendi `urllib` modülüyle
+bağlanır (ek kütüphane yok).
+
+**Model seçimi (bu bilgisayarda ölçüldü):** Aynı zor paragraf (Fotosentez, 3. paragraf) yüklü
+modellere verildi:
+
+| Model | Süre | Hız | Sonuç |
+|---|---|---|---|
+| qwen2.5:7b | 9 sn | 26 token/sn | Türkçesi bozuk ("klorofilin tarafından donecek enerji ile suyi parçalamak") |
+| gpt-oss:20b, az düşünme | 24 sn (15 sn'si modeli belleğe alma) | 23 token/sn | İyi Türkçe, küçük bir bilgi hatası |
+| **gpt-oss:20b, orta düşünme** | **33 sn** | 23 token/sn | Önce ~200 kelime düşünüyor (zor terimleri ve uzun cümleleri belirliyor), sonra sade Türkçe ve benzetmeyle açıklıyor |
+
+**Modelin düşünmesi:** `gpt-oss` cevap vermeden önce bir "düşünme" metni üretir (Ollama'da
+`think` seçeneği). Modelden önce öğrencinin nerede takıldığını düşünmesi, sonra cevabı iki satır
+halinde vermesi istenir:
+
+```
+ZOR KISIMLAR: iki kulakçık; karıncıklar; kapakçıklar
+AÇIKLAMA: Kalp dört odacıklı bir kas organıdır...
+```
+
+Modele sadece paragraf değil, **önceki ve sonraki paragraf** (bağlam) ve **okuma verisi** de verilir
+("öğrenci bu paragrafa beklenenden 2.0 kat uzun baktı ve 3 kez geri döndü"). Böylece açıklama,
+paragrafın metindeki yerine ve öğrencinin ne kadar zorlandığına göre şekillenir. "Zor kısımlar"
+paragrafta aranıp altı çizilir; denemelerde modelin seçtiği ifadelerin hepsi paragrafta birebir geçti.
+
+**Beklememek için önceden düşünme:** Okuma takibi bir paragrafta zorlanıldığını anladığı anda
+(`needs_help`), kullanıcı butona bakmadan açıklama işi kuyruğa eklenir. Kullanıcı birkaç saniye
+sonra butona baktığında açıklama genelde hazırdır; butonun altında durum yazar
+("model düşünüyor...", "açıklama hazır").
+
+**Arayüz donmasın:** İşler arka planda tek bir iş parçacığında, sırayla çalışır. Cevap akış halinde
+gelir (her satır bir JSON parçası); ekran her karede o ana kadar gelen düşünceyi ve açıklamayı
+çizer. Kullanıcının o anda istediği iş kuyruğun başına alınır.
+
+**Güvenlik ve gizlilik:** Belgeler bilgisayardan çıkmaz. `is_local_url` kontrolü, model adresi
+`localhost`, `127.0.0.1` veya `::1` değilse özelliği kapatır; `.env`'e yanlışlıkla bir internet
+adresi yazılsa bile metin dışarı gönderilmez.
+
+**Model yoksa:** Ollama kapalıysa ya da model indirilmemişse seçim ekranı nedenini yazar
+("ollama serve", "ollama pull gpt-oss:20b"). Hazır basit anlatımı olan derslerde o gösterilir;
+olmayan belgelerde yardım butonu çıkmaz.
+
+**Ölçümler (uçtan uca test, gerçek model):**
+
+| Ölçüm | Sonuç |
+|---|---|
+| Zorlanmadan açıklamanın hazır olmasına kadar | 18-49 sn (modelin düşünme süresi 10-41 sn arasında değişti) |
+| "Daha da basit" isteği | 35-69 sn |
+| Göz takibi, model boştayken / düşünürken | 20.4 / 15.0 kare/sn (yüz her karede bulundu) |
+
+Model bazen tuhaf bir benzetme yapabiliyor (bir denemede "karbonu (koku gibi)"); açıklamalar
+ders kitabının yerine geçmez. Model `.env` içinden (`BAKISLA_LLM_MODEL`) değiştirilebilir.
+
 ### Ekran (`screens/reading.py`)
 
-Ekranın üç durumu var: `SELECT` (ders seçimi, sadece birden fazla ders varsa), `READ` (okuma),
-`SUMMARY` (özet).
+Ekranın dört durumu var: `SELECT` (ders/belge seçimi), `READ` (okuma), `EXPLAIN` (açıklama) ve
+`SUMMARY` (özet). Seçim ekranında hazır dersler ve belgeler klasöründeki son belgeler, kendi
+başlıkları ve paragraf sayılarıyla listelenir.
 
 - **Sayfalara bölme (`_layout`):** Paragraflar sırayla yerleştirilir; sığmayan paragraf yeni sayfaya geçer.
-- **Sabit paragraf yerleri:** Her paragrafın kutusu, asıl metin ile basit anlatımdan hangisi
-  uzunsa o kadar yüksek tutulur. Basit anlatım açıldığında paragraflar kaymaz. Bu önemli,
-  çünkü takip paragrafların ekrandaki konumuna göre yapılıyor.
+- **Açıklama ayrı görünümde:** Modelin yazacağı açıklamanın uzunluğu önceden bilinmediği için
+  açıklama paragrafın yerinde değil, ayrı bir görünümde (`EXPLAIN`) açılır: üstte paragraf (zor
+  kısımların altı çizili), altta akan açıklama. Bu sırada okuma takibi durur; okuma ekranındaki
+  paragrafların yeri hiç değişmez. Bu önemli, çünkü takip paragrafların ekrandaki konumuna göre yapılıyor.
+- **Daha da basit / Metne dön:** Butonlar alt köşelerde; açıklamayı okuyan göz oraya kaymaz.
+  "Daha da basit", modele ilk açıklamasını da verip çok daha basit, bir benzetmeyle anlatmasını ister.
+- **D tuşu:** Modelin düşünme metnini gösterir (sunumda "model burada düşünüyor" kısmını göstermek için).
 - **Bakış alanı (`_paragraph_at`):** Her paragrafın algılama alanı, aradaki boşluğun yarısı kadar
   büyütülür. Bakış iki paragrafın arasına düşse bile en yakın paragrafa sayılır.
 - **Yardım butonu yeri:** Metin sütununun sağında, araya boşluk bırakılarak. Satır sonunu okuyan göz
@@ -390,6 +669,7 @@ Ekranın üç durumu var: `SELECT` (ders seçimi, sadece birden fazla ders varsa
 Her paragraf için:
 - toplam bakış süresi yatay çubukla (kırmızı: zorlanıldı, yeşil: normal),
 - beklenen okuma süresi çubuğun üzerinde ince dikey çizgiyle,
-- geri dönüş sayısı ve basit anlatımın açılıp açılmadığı yazıyla gösterilir.
+- geri dönüş sayısı ve açıklama istenip istenmediği yazıyla gösterilir.
 
 Çubukların ölçeği en uzun süreye göre ayarlanır, böylece paragraflar birbiriyle karşılaştırılabilir.
+Uzun belgelerde ekran yetmeyeceği için en çok zaman harcanan 10 paragraf (zorlanılanlar önce) gösterilir.
