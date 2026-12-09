@@ -38,6 +38,11 @@ class EyeSample:
     features: Optional[np.ndarray] = None  # [x, y]: irisin göz içindeki göreli konumu
     head: Optional[np.ndarray] = None      # [sağa-sola dönüş, yukarı-aşağı eğilme, x konumu, y konumu]
     lids: Optional[np.ndarray] = None      # [göz açıklığı, üst kapağın konumu]: dikey bakış ipucu
+    # Ölçüm/analiz için ek bilgiler (modele girmez):
+    pose: Optional[np.ndarray] = None      # [yaw, pitch, roll (radyan), tx, ty, tz (cm)]
+    eye_distance_px: float = 0.0           # iki gözün dış köşeleri arası piksel: kameraya uzaklık göstergesi
+    face_brightness: float = 0.0           # yüz bölgesinin ortalama gri tonu (0-255)
+    fps: float = 0.0                       # kamera + model işleme hızı (kare/sn)
     preview_points: List[Tuple[float, float]] = field(default_factory=list)
 
     @property
@@ -61,6 +66,16 @@ def head_pose(matrix) -> Optional[np.ndarray]:
     yaw = float(np.arctan2(rotation[0, 2], rotation[2, 2]))      # sağa-sola dönüş
     pitch = float(np.arcsin(np.clip(-rotation[1, 2], -1.0, 1.0)))  # yukarı-aşağı eğilme
     return np.array([yaw, pitch, m[0, 3], m[1, 3]])
+
+
+def full_pose(matrix) -> Optional[np.ndarray]:
+    """Analiz için başın 3 açısını (yaw, pitch, roll) ve 3 yönde ötelemesini (tx, ty, tz) çıkarır."""
+    pose = head_pose(matrix)
+    if pose is None:
+        return None
+    m = np.asarray(matrix, dtype=np.float64)
+    roll = float(np.arctan2(m[1, 0], m[1, 1]))  # başın omuza doğru yatması
+    return np.array([pose[0], pose[1], roll, m[0, 3], m[1, 3], m[2, 3]])
 
 
 def _eye_features(points: np.ndarray, eye: tuple) -> Optional[Tuple[float, float, float, float]]:
@@ -94,11 +109,13 @@ def extract_sample(landmarks, frame_w: int, frame_h: int, frame_id: int, matrix=
     """MediaPipe yüz noktalarından (ve varsa baş dönüşüm matrisinden) EyeSample oluşturur."""
     sample = EyeSample(frame_id=frame_id, timestamp=time.monotonic(), face_found=True)
     sample.head = head_pose(matrix)
+    sample.pose = full_pose(matrix)
     points = np.array([(lm.x * frame_w, lm.y * frame_h) for lm in landmarks], dtype=np.float64)
     if len(points) < 478:
         # Model iris noktalarını vermediyse kullanılamaz.
         sample.face_found = False
         return sample
+    sample.eye_distance_px = float(np.linalg.norm(points[263] - points[33]))
 
     right = _eye_features(points, RIGHT_EYE)
     left = _eye_features(points, LEFT_EYE)
@@ -174,6 +191,8 @@ class EyeTracker:
         self._preview: Optional[np.ndarray] = None
         self.status = self.STARTING
         self.error_message = ""
+        self._fps = 0.0
+        self._last_frame_time: Optional[float] = None
 
     def start(self) -> None:
         """Takip iş parçacığını başlatır."""
@@ -252,11 +271,33 @@ class EyeTracker:
             sample = EyeSample(frame_id=frame_id, timestamp=time.monotonic())
         else:
             sample = extract_sample(landmarks, width, height, frame_id, matrix)
+            sample.face_brightness = self._face_brightness(frame, landmarks, width, height)
+        sample.fps = self._update_fps(sample.timestamp)
 
         preview = self._make_preview(rgb, sample)
         with self._lock:
             self._sample = sample
             self._preview = preview
+
+    def _update_fps(self, now: float) -> float:
+        """İki kare arasındaki süreden işleme hızını (kare/sn) yumuşatarak hesaplar."""
+        if self._last_frame_time is not None and now > self._last_frame_time:
+            instant = 1.0 / (now - self._last_frame_time)
+            self._fps = instant if self._fps == 0 else self._fps + 0.1 * (instant - self._fps)
+        self._last_frame_time = now
+        return self._fps
+
+    @staticmethod
+    def _face_brightness(frame: np.ndarray, landmarks, width: int, height: int) -> float:
+        """Yüz noktalarının kapladığı dikdörtgendeki ortalama parlaklığı (0-255) hesaplar."""
+        xs = [lm.x for lm in landmarks]
+        ys = [lm.y for lm in landmarks]
+        x0, x1 = max(0, int(min(xs) * width)), min(width, int(max(xs) * width))
+        y0, y1 = max(0, int(min(ys) * height)), min(height, int(max(ys) * height))
+        if x1 <= x0 or y1 <= y0:
+            return 0.0
+        face = cv2.cvtColor(frame[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY)
+        return float(face.mean())
 
     @staticmethod
     def _make_preview(rgb: np.ndarray, sample: EyeSample) -> np.ndarray:
