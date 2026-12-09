@@ -1,12 +1,14 @@
 """Arayüz parçaları: bakarak seçilen buton, ilerleme halkası, bakış imleci, uyarı."""
 
 import math
+import time
 from typing import List, Optional, Tuple
 
 import pygame
 
 from core.dwell import DwellTimer
 from ui import theme
+from ui.icons import draw_icon
 from ui.theme import Fonts
 
 Point = Tuple[float, float]
@@ -73,37 +75,71 @@ def draw_ring(surface: pygame.Surface, center: Point, radius: int, thickness: in
     pygame.draw.polygon(surface, color, outer + inner)
 
 
-def draw_gaze_cursor(surface: pygame.Surface, point: Point, fonts: Fonts, progress: float = 0.0) -> None:
-    """Bakılan yeri yarı saydam küçük bir daire ve dolan halka ile gösterir."""
-    radius = fonts.px(18)
-    size = radius * 2 + 4
+def draw_gaze_cursor(surface: pygame.Surface, point: Point, fonts: Fonts, progress: float = 0.0,
+                     scale: float = 1.0) -> None:
+    """Bakılan yeri yumuşak parıltılı yarı saydam bir daire ve dolan halka ile gösterir."""
+    radius = max(6, int(fonts.px(18) * scale))
+    glow = radius * 2
+    size = glow * 2 + 4
     dot = pygame.Surface((size, size), pygame.SRCALPHA)
-    pygame.draw.circle(dot, (*theme.CURSOR, 70), (size // 2, size // 2), radius)
-    pygame.draw.circle(dot, (*theme.CURSOR, 200), (size // 2, size // 2), radius, 2)
+    center = (size // 2, size // 2)
+    for k in range(4):  # dıştan içe koyulaşan halkalar: yumuşak parıltı
+        pygame.draw.circle(dot, (*theme.CURSOR, 10 + 8 * k), center, glow - k * (glow - radius) // 4)
+    pygame.draw.circle(dot, (*theme.CURSOR, 80), center, radius)
+    pygame.draw.circle(dot, (*theme.CURSOR, 220), center, radius, 2)
     surface.blit(dot, (int(point[0]) - size // 2, int(point[1]) - size // 2))
     if progress > 0:
         draw_ring(surface, point, radius + fonts.px(10), fonts.px(6), progress, theme.ACCENT)
 
 
-def draw_banner(surface: pygame.Surface, text: str, fonts: Fonts) -> None:
-    """Ekranın üst ortasına uyarı şeridi çizer."""
+def draw_banner(surface: pygame.Surface, text: str, fonts: Fonts) -> pygame.Rect:
+    """Ekranın üst ortasına uyarı şeridi çizer; şeridin alanını döndürür."""
     image = fonts.body.render(text, True, theme.WARNING)
     padding_x, padding_y = fonts.px(32), fonts.px(16)
     rect = image.get_rect()
     rect.inflate_ip(padding_x * 2, padding_y * 2)
-    # Üst başlık satırının altına yerleştir ki mod başlığını kapatmasın.
-    rect.midtop = (surface.get_width() // 2, fonts.px(140))
+    # Üst başlık ve alt başlık satırının altına yerleştir ki onları kapatmasın.
+    rect.midtop = (surface.get_width() // 2, fonts.px(158))
     pygame.draw.rect(surface, theme.WARNING_SOFT, rect, border_radius=fonts.px(12))
     pygame.draw.rect(surface, theme.WARNING, rect, width=2, border_radius=fonts.px(12))
     surface.blit(image, image.get_rect(center=rect.center))
+    return rect
+
+
+def draw_pose_banner(surface: pygame.Surface, hint: str, offset: Point, fonts: Fonts) -> None:
+    """Duruş uyarısı: yön cümlesi ve küçük bir gösterge (halka = kalibrasyon yeri, nokta = baş).
+
+    Kullanıcı noktayı halkanın içine getirince kalibrasyondaki duruşa dönmüş olur.
+    """
+    image = fonts.body.render(hint, True, theme.WARNING)
+    gauge = fonts.px(64)
+    pad = fonts.px(18)
+    rect = pygame.Rect(0, 0, image.get_width() + gauge + 3 * pad, max(image.get_height(), gauge) + 2 * pad)
+    rect.midtop = (surface.get_width() // 2, fonts.px(158))
+    pygame.draw.rect(surface, theme.WARNING_SOFT, rect, border_radius=fonts.px(12))
+    pygame.draw.rect(surface, theme.WARNING, rect, width=2, border_radius=fonts.px(12))
+    center = (rect.left + pad + gauge // 2, rect.centery)
+    pygame.draw.circle(surface, theme.SURFACE, center, gauge // 2)
+    pygame.draw.circle(surface, theme.ACCENT, center, gauge // 5, 2)  # hedef: kalibrasyon duruşu
+    dot = (int(center[0] + offset[0] * gauge * 0.42), int(center[1] + offset[1] * gauge * 0.42))
+    pygame.draw.circle(surface, theme.WARNING, dot, fonts.px(7))
+    surface.blit(image, image.get_rect(midleft=(rect.left + 2 * pad + gauge, rect.centery)))
 
 
 class GazeButton:
-    """Üzerine belirli süre bakınca seçilen buton."""
+    """Üzerine belirli süre bakınca seçilen buton.
+
+    Bakış gelince renk ve gölge yumuşakça değişir (hover_level 0'dan 1'e kayar); bu, kullanıcıya
+    "bakışın burada" geri bildirimini ani bir renk sıçraması olmadan verir.
+    """
+
+    # Bir buton bakarak seçildiğinde çağrılan dinleyici (App kayma düzeltmesi için ayarlar).
+    selection_listener = None
 
     def __init__(self, rect: pygame.Rect, label: str, sublabel: str = "",
-                 dwell_seconds: Optional[float] = None, hit_padding: int = 0) -> None:
-        """rect: görünen alan; dwell_seconds verilmezse genel ayar kullanılır."""
+                 dwell_seconds: Optional[float] = None, hit_padding: int = 0,
+                 icon: str = "", accent: Optional[Tuple[int, int, int]] = None) -> None:
+        """rect: görünen alan; dwell_seconds verilmezse genel ayar kullanılır; icon: ui/icons.py adı."""
         self.rect = pygame.Rect(rect)
         self.label = label
         self.sublabel = sublabel
@@ -111,9 +147,12 @@ class GazeButton:
         self.hit_rect = self.rect.inflate(hit_padding * 2, hit_padding * 2)
         self.timer = DwellTimer()
         self.hovered = False
+        self.hover_level = 0.0  # 0 = bakılmıyor, 1 = bakılıyor (yumuşak geçiş)
         self.visible = True
         self.caption = ""      # Etiketin altındaki küçük açıklama satırı
         self.warning = False   # True ise buton uyarı renginde çizilir
+        self.icon = icon
+        self.accent = accent   # None ise temanın vurgu rengi kullanılır
 
     def extend_to_screen_edges(self, screen_size: Tuple[int, int], reach: int) -> None:
         """Ekran kenarına yakın butonun algılama alanını kenara kadar uzatır.
@@ -139,49 +178,74 @@ class GazeButton:
         """Bakış butonun üzerindeyse ilerletir; seçim tamamlanınca True döner."""
         if not self.visible:
             self.hovered = False
+            self.hover_level = 0.0
             self.timer.reset()
             return False
         self.hovered = gaze is not None and self.hit_rect.collidepoint(gaze)
+        # Bakış gelince/gidince geri bildirim saniyenin ~1/6'sında yumuşakça değişir.
+        step = dt * 6.0
+        self.hover_level = min(1.0, self.hover_level + step) if self.hovered else max(0.0, self.hover_level - step)
         duration = self.dwell_seconds if self.dwell_seconds is not None else default_dwell
-        return self.timer.update(self.hovered, dt, duration)
+        selected = self.timer.update(self.hovered, dt, duration)
+        if selected and GazeButton.selection_listener is not None:
+            GazeButton.selection_listener(self)
+        return selected
 
     def draw(self, surface: pygame.Surface, fonts: Fonts) -> None:
-        """Butonu, yazılarını ve alt kenardaki ilerleme çubuğunu çizer."""
+        """Butonu (gölge, yumuşak vurgu, ikon), yazılarını ve ilerleme çubuğunu çizer."""
         if not self.visible:
             return
         radius = fonts.px(18)
+        accent = self.accent or theme.ACCENT
+        h = self.hover_level
         if self.warning:
             fill, border, bar_color = theme.WARNING_SOFT, theme.WARNING, theme.WARNING
         else:
-            fill = theme.SURFACE_ACTIVE if self.hovered else theme.SURFACE
-            border = theme.ACCENT if self.hovered else theme.BORDER
-            bar_color = theme.ACCENT
-        pygame.draw.rect(surface, fill, self.rect, border_radius=radius)
-        pygame.draw.rect(surface, border, self.rect, width=3 if self.hovered else 2, border_radius=radius)
+            fill = theme.mix(theme.SURFACE, theme.SURFACE_ACTIVE, h)
+            border = theme.mix(theme.BORDER, accent, h)
+            bar_color = accent
+        lift = int(fonts.px(4) * h)  # bakılınca buton hafifçe yükselir, gölgesi belirginleşir
+        rect = self.rect.move(0, -lift)
+        shadow = self.rect.move(0, fonts.px(3))
+        pygame.draw.rect(surface, theme.SHADOW, shadow, border_radius=radius)
+        pygame.draw.rect(surface, fill, rect, border_radius=radius)
+        pygame.draw.rect(surface, border, rect, width=2 + int(h + 0.5), border_radius=radius)
 
         if self.progress > 0:
             bar_h = fonts.px(8)
-            inner = self.rect.inflate(-radius * 2, 0)
-            bar = pygame.Rect(inner.left, self.rect.bottom - bar_h - fonts.px(10),
+            inner = rect.inflate(-radius * 2, 0)
+            bar = pygame.Rect(inner.left, rect.bottom - bar_h - fonts.px(10),
                               int(inner.width * self.progress), bar_h)
             pygame.draw.rect(surface, bar_color, bar, border_radius=bar_h // 2)
 
         if self.caption:
             label_color = theme.WARNING if self.warning else theme.INK
-            center_x = self.rect.centerx
             draw_text_center(surface, self.label, fonts.button, label_color,
-                             (center_x, self.rect.centery - fonts.px(16)))
+                             (rect.centerx, rect.centery - fonts.px(16)))
             draw_text_center(surface, self.caption, fonts.small, theme.INK_SOFT,
-                             (center_x, self.rect.centery + fonts.px(22)))
+                             (rect.centerx, rect.centery + fonts.px(22)))
             return
 
         if self.sublabel:
-            label_y = self.rect.centery - fonts.px(30)
-            draw_text_center(surface, self.label, fonts.heading, theme.INK, (self.rect.centerx, label_y))
-            lines = wrap_text(self.sublabel, fonts.body, self.rect.width - fonts.px(60))
+            label_y = rect.centery - fonts.px(30)
+            if self.icon:  # büyük kutu: ikon üstte, başlık ve açıklama altta
+                icon_size = min(rect.width, rect.height) * 0.16
+                draw_icon(surface, self.icon, (rect.centerx, label_y - icon_size * 1.5), icon_size,
+                          accent, t=time.monotonic() * (1.0 + 2.0 * h), width=fonts.px(4))
+                label_y += int(icon_size * 0.6)
+            draw_text_center(surface, self.label, fonts.heading, theme.INK, (rect.centerx, label_y))
+            lines = wrap_text(self.sublabel, fonts.body, rect.width - fonts.px(60))
             y = label_y + fonts.px(62)
             for line in lines:
-                draw_text_center(surface, line, fonts.body, theme.INK_SOFT, (self.rect.centerx, y))
+                draw_text_center(surface, line, fonts.body, theme.INK_SOFT, (rect.centerx, y))
                 y += fonts.body.get_linesize()
+        elif self.icon:  # küçük buton: ikon solda, yazı sağda
+            icon_size = rect.height * 0.22
+            label = fonts.button.render(self.label, True, theme.INK)
+            total = icon_size * 2 + fonts.px(14) + label.get_width()
+            left = rect.centerx - total / 2
+            draw_icon(surface, self.icon, (left + icon_size, rect.centery), icon_size, accent,
+                      t=time.monotonic() * (1.0 + 2.0 * h), width=fonts.px(3))
+            surface.blit(label, label.get_rect(midleft=(left + icon_size * 2 + fonts.px(14), rect.centery)))
         else:
-            draw_text_center(surface, self.label, fonts.button, theme.INK, self.rect.center)
+            draw_text_center(surface, self.label, fonts.button, theme.INK, rect.center)

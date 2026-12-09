@@ -20,3 +20,11 @@ screenshots/
 
 # Yerel kalibrasyon kayıtları (kişisel ölçüm verisi)
 kalibrasyon_kayitlari/
+
+# Okuma Asistanı: kullanıcı belgeleri repoya gitmesin (örnek ve açıklama hariç)
+bakisla/data/belgeler/*
+!bakisla/data/belgeler/README.md
+!bakisla/data/belgeler/ornek_*.txt
+
+# Uygulama içinden kaydedilen kullanıcı tercihleri
+bakisla/kullanici_ayarlari.json

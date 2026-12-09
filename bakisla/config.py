@@ -52,6 +52,14 @@ def _read_bool(name: str, default: bool) -> bool:
     return raw.strip().lower() in ("1", "true", "yes", "evet", "on")
 
 
+def _read_choice(name: str, default: str, choices: tuple) -> str:
+    """Ortam değişkenini verilen seçeneklerden biri olarak okur; değilse varsayılanı kullanır."""
+    raw = (os.environ.get(ENV_PREFIX + name) or "").strip().lower()
+    if raw and raw not in choices:
+        print(f"[ayar] {ENV_PREFIX}{name}='{raw}' geçersiz, varsayılan {default} kullanılıyor.")
+    return raw if raw in choices else default
+
+
 @dataclass
 class Settings:
     """Uygulamanın çalışırken kullandığı tüm ayarlar."""
@@ -71,6 +79,12 @@ class Settings:
     data_dir: Path
     sheet_dir: Path
     calibration_log_dir: Optional[Path]
+    calibration_history: int
+    docs_dir: Path
+    llm_enabled: bool
+    llm_url: str
+    llm_model: str
+    llm_think: str
 
     MIN_DWELL = 0.5
     MAX_DWELL = 4.0
@@ -102,4 +116,10 @@ def load_settings() -> Settings:
         sheet_dir=Path(os.environ.get(ENV_PREFIX + "SHEET_DIR") or BASE_DIR / "data" / "notalar"),
         calibration_log_dir=(BASE_DIR / "kalibrasyon_kayitlari"
                              if _read_bool("SAVE_CALIBRATION", True) else None),
+        calibration_history=_read_int("CALIBRATION_HISTORY", 0, 0, 10),
+        docs_dir=Path(os.environ.get(ENV_PREFIX + "DOCS_DIR") or BASE_DIR / "data" / "belgeler"),
+        llm_enabled=_read_bool("LLM_ENABLED", True),
+        llm_url=os.environ.get(ENV_PREFIX + "LLM_URL") or "http://127.0.0.1:11434",
+        llm_model=os.environ.get(ENV_PREFIX + "LLM_MODEL") or "gpt-oss:20b",
+        llm_think=_read_choice("LLM_THINK", "medium", ("low", "medium", "high", "off")),
     )

@@ -20,6 +20,9 @@ class Screen:
     requires_gaze = True
     # Bakış imleci bu ekranda gösterilsin mi?
     show_cursor = True
+    # Baş kalibrasyondaki duruştan uzaklaşınca uyarı gösterilsin mi? (doğruluk testi gibi
+    # ekranlarda duruş bilerek değiştirildiği için kapatılır)
+    show_pose_warning = True
 
     def __init__(self, app: "App") -> None:
         """Uygulama nesnesini saklar ve boş buton listesi oluşturur."""
@@ -56,9 +59,14 @@ class Screen:
 
 
 class ModeScreen(Screen):
-    """Modların ortak tabanı: sol üstte 'Menü' butonu ve üst başlık içerir."""
+    """Modların ortak tabanı: sol üstte 'Menü' butonu ve üst başlık içerir.
+
+    Her modun bir rengi vardır (mode_key, ui/theme.py MODE_COLORS): başlığın altındaki çizgi ve
+    butonların vurgusu bu renkle çizilir; kullanıcı hangi modda olduğunu renginden de tanır.
+    """
 
     title = ""
+    mode_key = "tools"
 
     def __init__(self, app: "App") -> None:
         """Menü butonunu sol üst köşeye yerleştirir."""
@@ -82,8 +90,15 @@ class ModeScreen(Screen):
         """Zemini, başlığı ve menü butonunu çizer, sonra moda özel çizimi yapar."""
         surface.fill(theme.BACKGROUND)
         fonts = self.app.fonts
-        draw_text_center(surface, self.title, fonts.heading, theme.INK,
-                         (surface.get_width() // 2, self.menu_button.rect.centery))
+        color = theme.MODE.get(self.mode_key, theme.ACCENT)
+        for button in self.buttons:  # tema değişince de doğru renk kullanılsın diye her karede
+            button.accent = color
+        title_rect = draw_text_center(surface, self.title, fonts.heading, theme.INK,
+                                      (surface.get_width() // 2, self.menu_button.rect.centery))
+        if self.title:
+            line = pygame.Rect(0, 0, fonts.px(60), fonts.px(4))
+            line.midtop = (title_rect.centerx, title_rect.bottom + fonts.px(4))
+            pygame.draw.rect(surface, color, line, border_radius=fonts.px(2))
         self.draw_mode(surface)
         self.menu_button.draw(surface, fonts)
 

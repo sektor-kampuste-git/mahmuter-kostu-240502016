@@ -36,6 +36,8 @@ CACHE_RADIUS = 2  # Bellekte tutulacak komşu sayfa sayısı
 class SheetMusicScreen(ModeScreen):
     """Nota sayfalarını gösteren ve bakarak çeviren ekran."""
 
+    mode_key = "sheet"
+
     def __init__(self, app) -> None:
         """Köşe bölgelerini ve sayfa alanını hesaplar; notalar ilk açılışta yüklenir."""
         super().__init__(app)

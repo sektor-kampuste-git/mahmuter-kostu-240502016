@@ -36,6 +36,8 @@ ALARM_MAX_SECONDS = 60.0     # Kimse kapatmazsa uyarı en fazla bu kadar çalar
 class RecipeScreen(ModeScreen):
     """Tarif seçme ve adım adım takip ekranı."""
 
+    mode_key = "recipe"
+
     SELECT = "select"
     STEPS = "steps"
 
@@ -82,8 +84,10 @@ class RecipeScreen(ModeScreen):
         return buttons
 
     def on_enter(self, **kwargs) -> None:
-        """Mod açıldığında tarif seçimine döner."""
+        """Mod açıldığında tarif seçimine döner (hızlı düzeltten dönülüyorsa kaldığı yerde kalır)."""
         super().on_enter(**kwargs)
+        if kwargs.get("keep") and self.state == self.STEPS:
+            return
         self._show_selection()
 
     def _show_selection(self) -> None:

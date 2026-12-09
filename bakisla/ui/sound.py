@@ -30,6 +30,7 @@ class Beeper:
 
     def __init__(self) -> None:
         """Ses sistemini hazırlayıp uyarı sesini oluşturur."""
+        self.enabled = True  # Ayarlar ekranından kapatılabilir
         self._sound = None
         try:
             if pygame.mixer.get_init() is None:
@@ -47,5 +48,5 @@ class Beeper:
 
     def play(self) -> None:
         """Uyarı sesini bir kez çalar."""
-        if self._sound is not None:
+        if self._sound is not None and self.enabled:
             self._sound.play()
