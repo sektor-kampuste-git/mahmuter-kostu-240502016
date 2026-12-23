@@ -34,6 +34,11 @@ class DwellTimer:
             return True
         return False
 
+    def complete(self) -> None:
+        """Hedefe bir sonraki bakışta hemen seçilmesini sağlar (göz kapatarak seçim)."""
+        self.progress = 1.0
+        self._armed = True
+
     def reset(self) -> None:
         """İlerlemeyi sıfırlar."""
         self.progress = 0.0

@@ -21,6 +21,12 @@ CHOICES = {
     "sound": [True, False],
     "pose_warning": [True, False],
     "learn_from_selection": [True, False],
+    "auto_fix": [True, False],
+    "eye_gestures": ["kapalı", "duraklat", "seç ve duraklat"],
+    "speech": [True, False],
+    "break_reminder": [True, False],
+    "sheet_flow": [True, False],
+    "reading_focus": [True, False],
 }
 # Takip seçeneğinin yumuşatma katsayısı: küçük değer = daha sakin ama daha geç imleç.
 TRACKING_ALPHA = {"sakin": 0.15, "dengeli": 0.25, "hızlı": 0.4}
@@ -39,6 +45,12 @@ class Preferences:
     sound: bool = True
     pose_warning: bool = True
     learn_from_selection: bool = True
+    auto_fix: bool = True  # başını çevirip dönünce otomatik hızlı düzelt
+    eye_gestures: str = "duraklat"  # gözleri kapatarak seçme / duraklatma
+    speech: bool = True             # Tarif Asistanı adımları sesli okur
+    break_reminder: bool = True     # uzun süre ekrana bakınca göz molası önerir
+    sheet_flow: bool = False        # Nota Çevirici: yarım yarım kendiliğinden yenilenen sayfa
+    reading_focus: bool = False     # Okuma Asistanı: okunmayan paragraflar soluklaşır
 
     def cycle(self, name: str) -> None:
         """Bir tercihi seçenekler listesindeki bir sonraki değere geçirir (sondaysa başa döner)."""

@@ -80,6 +80,11 @@ class ReadingTracker:
         self._last = self.current
 
     @property
+    def last_read(self) -> Optional[int]:
+        """En son okunan paragraf; bakış metinden ayrılsa da hatırlanır."""
+        return self._last
+
+    @property
     def total_seconds(self) -> float:
         """Tüm paragraflara bakılan toplam süre."""
         return sum(s.total_seconds for s in self.stats)

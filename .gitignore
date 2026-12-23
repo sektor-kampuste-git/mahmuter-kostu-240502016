@@ -28,3 +28,6 @@ bakisla/data/belgeler/*
 
 # Uygulama içinden kaydedilen kullanıcı tercihleri
 bakisla/kullanici_ayarlari.json
+
+# Okuma Asistanı: metinlerde kalınan yerler
+bakisla/okuma_yerleri.json
