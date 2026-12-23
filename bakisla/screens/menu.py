@@ -1,7 +1,7 @@
 """Ana menü: üç büyük mod kutusu ve altta sık kullanılan araçlar; hepsi bakarak seçilir.
 
 Kutuların büyük olmasının sebebi webcam'in hassasiyetinin düşük olması. Araç butonları
-(Ayarlar, Hızlı düzelt, Yeniden kalibre et) daha küçük ve kutulardan ayrı bir sırada durur.
+(Ayarlar, Göz molası, Hızlı düzelt, Yeniden kalibre et) daha küçük ve kutulardan ayrı bir sırada durur.
 Arka planda çok yavaş kayan yumuşak daireler menüye canlılık verir; dikkat dağıtmasın diye
 renkleri zemine çok yakındır.
 """
@@ -25,6 +25,7 @@ MODES: List[Tuple[str, str, str, str]] = [
 # (işlem, başlık, ikon)
 TOOLS: List[Tuple[str, str, str]] = [
     ("settings", "Ayarlar", "gear"),
+    ("eye_break", "Göz molası", "eye"),
     ("quick_fix", "Hızlı düzelt", "target"),
     ("calibrate", "Yeniden kalibre et", "crosshair"),
 ]
@@ -43,6 +44,8 @@ def draw_drifting_background(surface: pygame.Surface) -> None:
 
 class MenuScreen(Screen):
     """Mod ve araç seçim ekranı."""
+
+    allow_eye_gestures = True
 
     def __init__(self, app) -> None:
         """Mod kutularını ve araç butonlarını ekrana yerleştirir."""
@@ -65,8 +68,10 @@ class MenuScreen(Screen):
         tool_h = int(height * 0.12)
         tool_top = top + box_h + fonts.px(56)
         self._tools: List[Tuple[GazeButton, str]] = []
+        tool_gap = fonts.px(32)
+        tool_w = (width - side * 2 - tool_gap * (len(TOOLS) - 1)) // len(TOOLS)
         for i, (action, title, icon) in enumerate(TOOLS):
-            rect = pygame.Rect(side + i * (box_w + gap), tool_top, box_w, tool_h)
+            rect = pygame.Rect(side + i * (tool_w + tool_gap), tool_top, tool_w, tool_h)
             button = GazeButton(rect, title, icon=icon)
             self.add_buttons(button)
             self._tools.append((button, action))
@@ -95,12 +100,14 @@ class MenuScreen(Screen):
 
         for button, screen_name in self._targets:
             button.accent = theme.MODE[screen_name]
-        for button, _ in self._tools:
+        for button, action in self._tools:
             button.accent = theme.MODE["tools"]
+            if action == "eye_break":  # mola zamanı geldiyse buton uyarı renginde görünür
+                button.warning = self.app.prefs.break_reminder and self.app.eye_health.break_due
         for button in self.buttons:
             button.draw(surface, fonts)
 
         dwell = self.app.settings.dwell_seconds
         footer = (f"Seçim süresi: {dwell:g} sn  (+ / -)      C: kalibrasyon      R: hızlı düzelt      "
-                  "V: doğruluk testi      Q: çıkış")
+                  "P: duraklat      B: göz molası      V: doğruluk testi      Q: çıkış")
         draw_text_center(surface, footer, fonts.small, theme.INK_SOFT, (width // 2, height - fonts.px(36)))

@@ -17,6 +17,10 @@ modelin bulduğu zor kısımlar vurgulanır, açıklama model yazdıkça ekrana 
     │ Önceki │                                             ┌──────────────┐
     └────────┘                                             │ Okumayı bitir│
                                                            └──────────────┘
+Kaldığın yer: kullanıcı ekrandan uzaklaşıp dönünce en son okuduğu paragraf birkaç saniye
+"Burada kalmıştınız" diye işaretlenir (Kern, Marshall, Schmidt 2010, "Gazemarks"). Metin kapatılıp
+sonra açılırsa aynı yerden devam edilir (core/bookmarks.py). Odak modunda okunmayan paragraflar soluktur.
+
 Belge yükleme: dosyayı uygulama penceresine sürükleyip bırakmak veya data/belgeler
 klasörüne koymak yeterlidir. Yerel model çalışmıyorsa, dersler.json'daki hazır "basit"
 anlatımlar yedek olarak gösterilir.
@@ -30,6 +34,7 @@ from typing import Dict, List, Optional, Tuple
 
 import pygame
 
+from core.bookmarks import Bookmarks
 from core.documents import list_documents, load_document, unique_target
 from core.lessons import Lesson, load_lessons
 from core.llm import ExplanationJob, LocalLLM, build_messages
@@ -41,6 +46,9 @@ from ui.widgets import GazeButton, draw_text_center, grid_rects, wrap_text
 HELP_LABEL = "Daha basit anlatayım mı?"
 AGAIN_LABEL = "Açıklamayı tekrar göster"
 MAX_SOURCES = 6          # seçim ekranında en fazla kaç ders/belge gösterilir
+AWAY_SECONDS = 1.5       # bakış metinden/ekrandan bu kadar uzak kalırsa dönünce yer gösterilir
+MARK_SECONDS = 5.0       # "Burada kalmıştınız" işaretinin süresi
+FOCUS_FADE = 3.0         # odak modunda paragrafın belirginleşme hızı (1/sn)
 SUMMARY_ROWS = 10        # özette en fazla kaç paragraf gösterilir
 
 
@@ -139,6 +147,11 @@ class ReadingScreen(ModeScreen):
         self.explain_level = 0
         self.show_thinking = False
         self.notice = ""
+        self.bookmarks = Bookmarks(settings.data_dir.parent / "okuma_yerleri.json")
+        self._away_time = 0.0
+        self._mark: Optional[int] = None      # "burada kalmıştınız" işaretli paragraf
+        self._mark_time = 0.0
+        self._focus: Dict[int, float] = {}    # paragrafın belirginliği (odak modu, 0-1)
 
     # ------------------------------------------------------------------ kaynaklar
 
@@ -204,6 +217,18 @@ class ReadingScreen(ModeScreen):
         else:
             self._set_state(self.SELECT)
 
+    def on_exit(self) -> None:
+        """Ekrandan çıkılırken okunan yeri kaydeder."""
+        self._save_place()
+
+    def _save_place(self) -> None:
+        """En son okunan paragrafı yer imi yapar; metin bittiyse yer imini siler."""
+        if self.lesson is None or self.tracker is None:
+            return
+        place = None if self.state == self.SUMMARY else self.tracker.last_read
+        if place is not None or self.state == self.SUMMARY:
+            self.bookmarks.set(self.lesson.title, len(self.lesson.paragraphs), place)
+
     def handle_event(self, event: pygame.event.Event) -> None:
         """D: açıklama görünümünde modelin düşüncesini gösterir/gizler."""
         if event.type == pygame.KEYDOWN and event.key == pygame.K_d and self.state == self.EXPLAIN:
@@ -218,7 +243,8 @@ class ReadingScreen(ModeScreen):
         self._refresh_visibility()
 
     def _open_lesson(self, lesson: Lesson) -> None:
-        """Metni açar: sayfalara böler ve okuma takibini sıfırdan başlatır."""
+        """Metni açar: sayfalara böler, takibi sıfırdan başlatır, varsa kalınan yere gider."""
+        self._save_place()  # açık olan önceki metnin yeri kaybolmasın
         self.lesson = lesson
         self.tracker = ReadingTracker([p.word_count for p in lesson.paragraphs], self.app.settings.reading_wpm)
         self._layout()
@@ -234,6 +260,11 @@ class ReadingScreen(ModeScreen):
         self.add_buttons(*self.help_buttons)
         self.page = 0
         self.notice = ""
+        self._mark, self._away_time, self._focus = None, 0.0, {}
+        place = self.bookmarks.get(lesson.title, len(lesson.paragraphs))
+        if place is not None:
+            self.page = next(i for i, page in enumerate(self.pages) if place in page)
+            self._show_mark(place)
         self._set_state(self.READ)
 
     def _slot_height(self, index: int) -> int:
@@ -381,9 +412,37 @@ class ReadingScreen(ModeScreen):
             return
         self._open_lesson(lesson)
 
+    def _show_mark(self, index: int) -> None:
+        """Paragrafı "burada kalmıştınız" diye işaretler."""
+        self._mark, self._mark_time = index, 0.0
+
+    def _update_place_mark(self, gaze: Optional[Point], dt: float) -> None:
+        """Kullanıcı ekrandan uzaklaşıp dönünce son okuduğu paragrafı birkaç saniye gösterir."""
+        if gaze is None:
+            self._away_time += dt
+            return
+        if self._away_time >= AWAY_SECONDS and self.tracker.last_read in self.pages[self.page]:
+            self._show_mark(self.tracker.last_read)
+        self._away_time = 0.0
+        if self._mark is not None:
+            self._mark_time += dt  # süre yalnızca ekrana bakılırken ilerler
+            if self._mark_time >= MARK_SECONDS:
+                self._mark = None
+
+    def _update_focus(self, dt: float) -> None:
+        """Odak modu: okunan paragrafı yavaşça belirginleştirir, diğerlerini soluklaştırır."""
+        focused = self.tracker.current if self.tracker.current is not None else self.tracker.last_read
+        for index in self.pages[self.page]:
+            target = 1.0 if focused is None or focused not in self.pages[self.page] or index == focused else 0.0
+            level = self._focus.get(index, 1.0)
+            step = FOCUS_FADE * dt
+            self._focus[index] = min(target, level + step) if target > level else max(target, level - step)
+
     def _update_reading(self, dt: float, gaze: Optional[Point], default: float) -> None:
         """Bakılan paragrafı takip eder; zorlanılan paragrafı modele önceden düşündürür."""
+        self._update_place_mark(gaze, dt)
         self.tracker.update(self._paragraph_at(gaze), dt)
+        self._update_focus(dt)
         for index in self.pages[self.page]:
             if self.tracker.stats[index].needs_help and self._job_key(index, 0) not in self.llm.jobs:
                 self._request(index, 0, urgent=False)  # kullanıcı istemeden önce düşünmeye başla
@@ -475,13 +534,28 @@ class ReadingScreen(ModeScreen):
         line_h = fonts.body.get_linesize()
         for index in self.pages[self.page]:
             slot = self.slots[index]
+            if index == self._mark:
+                self._draw_place_mark(surface, slot)
+            color = theme.INK
+            if self.app.prefs.reading_focus:
+                color = theme.mix(theme.mix(theme.BACKGROUND, theme.INK, 0.45), theme.INK, self._focus.get(index, 1.0))
             y = slot.top + pad
             for line in wrap_text(self.lesson.paragraphs[index].text, fonts.body, slot.width - 2 * pad):
-                surface.blit(fonts.body.render(line, True, theme.INK), (slot.left + pad, y))
+                surface.blit(fonts.body.render(line, True, color), (slot.left + pad, y))
                 y += line_h
             if self.tracker.current == index:
                 bar = pygame.Rect(slot.left - fonts.px(16), slot.top + pad, fonts.px(6), slot.height - 2 * pad)
                 pygame.draw.rect(surface, theme.ACCENT, bar, border_radius=fonts.px(3))
+
+    def _draw_place_mark(self, surface: pygame.Surface, slot: pygame.Rect) -> None:
+        """Son okunan paragrafın arkasına, süresi dolarken solan bir zemin ve etiket çizer."""
+        fonts = self.app.fonts
+        strength = min(1.0, (MARK_SECONDS - self._mark_time) / 1.5)  # son 1.5 saniyede solar
+        fill = theme.mix(theme.BACKGROUND, theme.ACCENT_SOFT, 0.55 * strength)
+        pygame.draw.rect(surface, fill, slot, border_radius=fonts.px(14))
+        color = theme.mix(theme.BACKGROUND, theme.ACCENT, strength)
+        label = fonts.small.render("Burada kalmıştınız", True, color)
+        surface.blit(label, label.get_rect(midbottom=(slot.centerx, slot.top - fonts.px(4))))
 
     def _draw_explanation(self, surface: pygame.Surface) -> None:
         """Paragrafı (zor kısımlar vurgulu) ve modelin açıklamasını ya da düşüncesini çizer."""
@@ -609,6 +683,9 @@ class ReadingScreen(ModeScreen):
         headline += f"  ·  Zorlanılan paragraf: {hard}" if hard else "  ·  Zorlanılan paragraf yok"
         draw_text_center(surface, "Okuma özeti", fonts.body_large, theme.INK, (width // 2, fonts.px(150)))
         draw_text_center(surface, headline, fonts.body, theme.INK_SOFT, (width // 2, fonts.px(205)))
+        blinks = self.app.eye_health.summary()
+        if blinks:
+            draw_text_center(surface, blinks, fonts.small, theme.INK_SOFT, (width // 2, fonts.px(243)))
 
         indices = self._summary_indices()
         top, bottom = fonts.px(270), self.restart_button.rect.top - fonts.px(60)

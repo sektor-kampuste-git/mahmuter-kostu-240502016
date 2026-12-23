@@ -84,8 +84,22 @@ def _crosshair(s: pygame.Surface, cx: float, cy: float, r: float, color: Color, 
         pygame.draw.line(s, color, (x, y), (x, y - sy * r * 0.3), w)
 
 
+def _eye(s: pygame.Surface, cx: float, cy: float, r: float, color: Color, t: float, w: int) -> None:
+    """Göz (göz molası): birkaç saniyede bir kırpılır."""
+    phase = t % 4.0
+    openness = abs(phase - 0.15) / 0.15 if phase < 0.3 else 1.0
+    steps = 12
+    top = [(cx + r * (2 * k / steps - 1), cy - math.sin(math.pi * k / steps) * r * 0.55 * openness)
+           for k in range(steps + 1)]
+    bottom = [(x, 2 * cy - y) for x, y in top]
+    pygame.draw.lines(s, color, False, top, w)
+    pygame.draw.lines(s, color, False, bottom, w)
+    if openness > 0.5:
+        pygame.draw.circle(s, color, (int(cx), int(cy)), int(r * 0.28))
+
+
 ICONS: Dict[str, Callable] = {"pot": _pot, "note": _note, "book": _book, "gear": _gear,
-                               "target": _target, "crosshair": _crosshair}
+                               "target": _target, "crosshair": _crosshair, "eye": _eye}
 
 
 def draw_icon(surface: pygame.Surface, name: str, center: Tuple[float, float], size: float,

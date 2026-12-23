@@ -23,6 +23,11 @@ class Screen:
     # Baş kalibrasyondaki duruştan uzaklaşınca uyarı gösterilsin mi? (doğruluk testi gibi
     # ekranlarda duruş bilerek değiştirildiği için kapatılır)
     show_pose_warning = True
+    # "Yüzünüz algılanmıyor" şeridi gösterilsin mi? (göz molasında yüzün kaybolması beklenir)
+    show_face_warning = True
+    # Göz kapatarak seçme ve duraklatma bu ekranda çalışsın mı? (kalibrasyon, doğruluk testi ve
+    # aşağıya, enstrümana bakılan Nota Çevirici'de kapalı)
+    allow_eye_gestures = False
 
     def __init__(self, app: "App") -> None:
         """Uygulama nesnesini saklar ve boş buton listesi oluşturur."""
@@ -40,6 +45,17 @@ class Screen:
         """Ekran açıldığında çağrılır. Butonlar, bakış çekilene kadar kilitlenir."""
         for button in self.buttons:
             button.timer.disarm()
+
+    def on_exit(self) -> None:
+        """Başka bir ekrana geçilirken veya uygulama kapanırken çağrılır."""
+
+    def select_at(self, point: Point) -> bool:
+        """Verilen noktadaki butonu bir sonraki güncellemede seçilecek duruma getirir."""
+        for button in self.buttons:
+            if button.visible and button.hit_rect.collidepoint(point):
+                button.timer.complete()
+                return True
+        return False
 
     def handle_event(self, event: pygame.event.Event) -> None:
         """Genel kısayollar dışındaki klavye/fare olaylarını işler."""
@@ -67,6 +83,7 @@ class ModeScreen(Screen):
 
     title = ""
     mode_key = "tools"
+    allow_eye_gestures = True
 
     def __init__(self, app: "App") -> None:
         """Menü butonunu sol üst köşeye yerleştirir."""

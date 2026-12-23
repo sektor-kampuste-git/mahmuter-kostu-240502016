@@ -10,13 +10,18 @@ import pygame
 
 from config import BASE_DIR, Settings
 from core.camera import Camera
+from core.eye_gestures import BLINK, PAUSE, SELECT
+from core.eye_health import EyeHealth
 from core.eye_tracker import EyeTracker
 from core.gaze_mapper import GazeMapper
 from core.gaze_tracker import GazeTracker
 from core.preferences import CURSOR_SCALE, TRACKING_ALPHA, load_preferences, save_preferences
+from core.screen_geometry import screen_geometry
 from core.smoothing import GazeSmoother
+from core.speech import Speaker
 from screens.base import Screen
 from screens.calibration import CalibrationScreen
+from screens.eye_break import EyeBreakScreen
 from screens.intro import IntroScreen
 from screens.menu import MenuScreen
 from screens.quick_fix import QuickFixScreen
@@ -35,6 +40,9 @@ DWELL_STEP = 0.25
 TOAST_SECONDS = 2.0
 FADE_SECONDS = 0.25          # ekran değişince yeni ekran bu sürede belirir
 LEARN_MAX_AREA = 0.06        # ekranın %6'sından büyük butonlardan kayma öğrenilmez
+AUTO_FIX_SCREENS = ("menu", "recipe", "sheet", "reading", "settings")  # dönünce düzeltilen ekranlar
+RESUME_SECONDS = 1.5         # duraklatmadan çıkmak için "Devam et"e bakma süresi
+AUTO_FIX_COOLDOWN = 20.0     # iki otomatik düzeltme arasında en az bu kadar saniye
 PREFERENCES_FILE = BASE_DIR / "kullanici_ayarlari.json"
 
 
@@ -67,8 +75,12 @@ class App:
         else:
             self.surface = pygame.display.set_mode((settings.window_width, settings.window_height))
         self.screen_size: Tuple[int, int] = self.surface.get_size()
+        desktop_width = pygame.display.get_desktop_sizes()[0][0]
+        self.screen_geometry = screen_geometry(self.screen_size, desktop_width, settings.screen_width_cm)
         self.fonts = Fonts(self.screen_size[1])
         self.sound = Beeper()
+        self.speaker = Speaker()
+        self.eye_health = EyeHealth(settings.break_minutes)
 
         camera = Camera(settings.camera_index, settings.camera_width, settings.camera_height)
         self.eye_tracker = EyeTracker(camera, settings.model_path)
@@ -90,7 +102,14 @@ class App:
         self.calibration_finished_at = 0.0
         self._toast_text = ""
         self._toast_started = -100.0
+        self._toast_seconds = TOAST_SECONDS
         self._screen_started = 0.0
+        self._last_auto_fix = -AUTO_FIX_COOLDOWN
+        self._break_announced = False
+        self._selecting_by_closure = False
+        # Duraklatma: bakış okunmaya devam eder ama hiçbir ekrana iletilmez.
+        self.paused = False
+        self.resume_button = self._build_resume_button()
 
         self.screens: Dict[str, Screen] = {
             "intro": IntroScreen(self),
@@ -102,6 +121,7 @@ class App:
             "validation": ValidationScreen(self),
             "settings": SettingsScreen(self),
             "quick_fix": QuickFixScreen(self),
+            "eye_break": EyeBreakScreen(self),
         }
         self.current: Screen = self.screens["intro"]
         self.current_name = "intro"
@@ -116,6 +136,9 @@ class App:
         self.settings.dwell_seconds = prefs.dwell_seconds
         self.gaze_tracker.smoother.alpha = TRACKING_ALPHA.get(prefs.tracking, self.settings.smoothing)
         self.sound.enabled = prefs.sound
+        self.speaker.enabled = prefs.sound and prefs.speech
+        if not self.speaker.enabled:
+            self.speaker.stop()
         if save:
             save_preferences(PREFERENCES_FILE, prefs)
 
@@ -125,6 +148,8 @@ class App:
             self.go_to("settings")
         elif action == "quick_fix":
             self.start_quick_fix()
+        elif action == "eye_break":
+            self.start_break()
         elif action == "calibrate":
             self.start_calibration()
         elif action == "validation":
@@ -133,22 +158,129 @@ class App:
             else:
                 self.go_to("validation")
 
-    def start_quick_fix(self) -> None:
-        """Hızlı düzelt ekranını açar; bitince kullanıcı kaldığı ekrana döner."""
+    def start_quick_fix(self, auto: bool = False) -> None:
+        """Hızlı düzelt ekranını açar; bitince kullanıcı kaldığı ekrana döner.
+
+        auto=True: kullanıcı başını çevirip döndüğü için uygulama kendisi açtı.
+        """
         if self.mouse_mode or not self.gaze_tracker.mapper.is_ready:
             self.show_toast("Hızlı düzelt için bakışla kullanım ve kalibrasyon gerekli.")
             return
         back = self.current_name if self.current_name not in ("quick_fix", "settings", "intro") else "menu"
-        self.go_to("quick_fix", return_to=back)
+        if auto and self.current_name == "settings":
+            back = "settings"
+        self.go_to("quick_fix", return_to=back, auto=auto)
+
+    def _check_return(self) -> None:
+        """Kullanıcı uzun süre ekrandan uzaklaşıp döndüyse otomatik hızlı düzelt açar."""
+        if not self.gaze_tracker.consume_return():
+            return
+        now = time.monotonic()
+        if (self.mouse_mode or self.paused or not self.prefs.auto_fix or self.current_name not in AUTO_FIX_SCREENS
+                or now - self._last_auto_fix < AUTO_FIX_COOLDOWN):
+            return
+        self._last_auto_fix = now
+        self.start_quick_fix(auto=True)
 
     def _on_gaze_selection(self, button: GazeButton) -> None:
         """Bakarak seçim olunca: kullanıcı büyük olasılıkla butonun ortasına bakıyordu, kaymayı düzelt."""
+        if self._selecting_by_closure:
+            return  # göz kapatarak seçimde son ham ölçümler kapak yüzünden bozuktur
         if self.mouse_mode or not self.prefs.learn_from_selection or not self.gaze_tracker.mapper.is_ready:
             return
         width, height = self.screen_size
         if button.rect.width * button.rect.height > LEARN_MAX_AREA * width * height:
             return  # büyük kutunun herhangi bir yerine bakılmış olabilir
         self.gaze_tracker.learn_from_selection(button.rect.center)
+
+    # ------------------------------------------------------------------ göz kapatma ve duraklatma
+
+    def _build_resume_button(self) -> GazeButton:
+        """Duraklatma sırasında ekranın alt ortasında görünen "Devam et" butonunu oluşturur."""
+        width, height = self.screen_size
+        rect = pygame.Rect(0, 0, self.fonts.px(620), self.fonts.px(130))
+        rect.midbottom = (width // 2, height - self.fonts.px(24))
+        button = GazeButton(rect, "Duraklatıldı · devam etmek için bakın", dwell_seconds=RESUME_SECONDS)
+        button.caption = "ya da gözlerinizi 2 sn kapatın / P tuşu"
+        button.warning = True
+        button.extend_to_screen_edges(self.screen_size, self.fonts.px(60))
+        return button
+
+    def toggle_pause(self) -> None:
+        """Bakışla seçimi durdurur veya sürdürür; içerik ekranda kalır."""
+        if not self.paused and not self.current.requires_gaze:
+            return
+        self.paused = not self.paused
+        self.resume_button.timer.disarm()
+        for button in self.current.buttons:
+            button.timer.disarm()  # devam eder etmez bakılan yer seçilmesin
+
+    def _handle_gestures(self) -> Optional[Tuple[float, float]]:
+        """Göz hareketlerini işler. Göz kapatarak bir buton seçildiyse seçilen noktayı döndürür."""
+        selected = None
+        gesture = self.gaze_tracker.consume_gesture()
+        while gesture is not None:
+            mode = self.prefs.eye_gestures
+            allowed = self.current.allow_eye_gestures and not self.mouse_mode
+            if gesture.kind == BLINK:
+                self.eye_health.add_blink()
+            elif gesture.kind == PAUSE and allowed and mode != "kapalı":
+                self.toggle_pause()
+                self.sound.play_cue()
+            elif (gesture.kind == SELECT and allowed and mode == "seç ve duraklat" and not self.paused
+                  and gesture.point is not None and self.current.select_at(gesture.point)):
+                self.sound.play_cue()
+                selected = gesture.point
+            gesture = self.gaze_tracker.consume_gesture()
+        return selected
+
+    def _update_screen(self, dt: float) -> None:
+        """Bakışı (duraklatma ve göz hareketlerini hesaba katarak) aktif ekrana iletir."""
+        selected = self._handle_gestures()
+        gaze = self.gaze_point if self.face_visible else None
+        if self.paused:
+            if self.resume_button.update(gaze, dt, RESUME_SECONDS):
+                self.toggle_pause()
+            gaze = None
+        elif selected is not None:
+            gaze = selected
+        self._selecting_by_closure = selected is not None
+        self.current.update(dt, gaze)
+        self._selecting_by_closure = False
+
+    # ------------------------------------------------------------------ göz molası
+
+    def start_break(self) -> None:
+        """Göz molası ekranını açar; bitince kullanıcı kaldığı ekrana döner."""
+        if self.current.requires_gaze and self.current_name not in ("quick_fix", "eye_break", "validation"):
+            self._toast_text = ""  # mola hatırlatması ekranda kalmasın
+            self.go_to("eye_break", return_to=self.current_name)
+
+    def finish_break(self, return_to: str) -> None:
+        """Mola bitti: süreyi sıfırlar, oturuş değiştiği için hızlı düzelt ile geri döner."""
+        self.eye_health.finish_break()
+        self._last_auto_fix = time.monotonic()
+        if self.mouse_mode or not self.gaze_tracker.mapper.is_ready:
+            self.go_to(return_to, keep=True)
+        else:
+            self.go_to("quick_fix", return_to=return_to, auto=True)
+
+    def skip_break(self, return_to: str) -> None:
+        """Kullanıcı molayı erteledi: beş dakika sonra yeniden hatırlatılır."""
+        self.eye_health.since_break = min(self.eye_health.since_break, self.eye_health.break_after - 300.0)
+        self.eye_health.since_break = max(0.0, self.eye_health.since_break)
+        self.go_to(return_to, keep=True)
+
+    def _update_eye_health(self, dt: float) -> None:
+        """Ekrana bakma süresini ilerletir; mola zamanı gelince bir kez haber verir."""
+        self.eye_health.update(dt, self.mouse_mode or self.gaze_tracker.looking)
+        if not self.eye_health.break_due:
+            self._break_announced = False
+        elif not self._break_announced and self.prefs.break_reminder and self.current.allow_eye_gestures:
+            # Nota çalarken, kalibrasyonda ve testte araya girilmez; menüye dönünce haber verilir.
+            self._break_announced = True
+            minutes = self.eye_health.since_break / 60.0
+            self.show_toast(f"{minutes:.0f} dakikadır ekrana bakıyorsunuz. Göz molası: B tuşu ya da menü", 6.0)
 
     # ------------------------------------------------------------------ ekranlar
 
@@ -161,6 +293,8 @@ class App:
         """Verilen isimdeki ekrana geçer. Kalibrasyon yoksa açılış ekranına yönlendirir."""
         if self.screens[name].requires_gaze and not self.has_gaze_input:
             name = "intro"
+        self.current.on_exit()
+        self.paused = False
         self.current = self.screens[name]
         self.current_name = name
         self._screen_started = time.monotonic()
@@ -176,9 +310,10 @@ class App:
         self.gaze_tracker.reset()
         self.go_to("calibration")
 
-    def show_toast(self, text: str) -> None:
+    def show_toast(self, text: str, seconds: float = TOAST_SECONDS) -> None:
         """Ekranın altında kısa süreli bilgi mesajı gösterir."""
         self._toast_text = text
+        self._toast_seconds = seconds
         self._toast_started = time.monotonic()
 
     def run(self) -> None:
@@ -191,12 +326,16 @@ class App:
                 for event in pygame.event.get():
                     self._handle_event(event)
                 self._update_gaze()
-                self.current.update(dt, self.gaze_point if self.face_visible else None)
+                self._check_return()
+                self._update_eye_health(dt)
+                self._update_screen(dt)
                 now = time.monotonic()
                 for screen in self.screens.values():
                     screen.tick_background(now)
                 self._draw()
         finally:
+            self.current.on_exit()
+            self.speaker.close()
             self.eye_tracker.stop()
             pygame.quit()
 
@@ -226,6 +365,10 @@ class App:
                 self.show_toast("Önce kalibrasyon yapılmalı.")
         elif key == pygame.K_t:
             self._toggle_mouse_mode()
+        elif key == pygame.K_p:
+            self.toggle_pause()
+        elif key == pygame.K_b:
+            self.start_break()
         elif key == pygame.K_v:
             self.run_tool("validation")
         elif key in (pygame.K_PLUS, pygame.K_EQUALS, pygame.K_KP_PLUS, pygame.K_MINUS, pygame.K_KP_MINUS):
@@ -275,10 +418,13 @@ class App:
         """Aktif ekranı ve üstüne uyarı, imleç, bilgi mesajı ve geçiş efektini çizer."""
         self.current.draw(self.surface)
         self._draw_warnings()
+        if self.paused:
+            self.resume_button.draw(self.surface, self.fonts)
 
         if (self.prefs.show_cursor and self.current.show_cursor and self.face_visible
                 and self.gaze_point is not None):
-            draw_gaze_cursor(self.surface, self.gaze_point, self.fonts, self.current.max_progress(),
+            progress = self.resume_button.progress if self.paused else self.current.max_progress()
+            draw_gaze_cursor(self.surface, self.gaze_point, self.fonts, progress,
                              scale=CURSOR_SCALE.get(self.prefs.cursor_size, 1.0))
 
         width, height = self.screen_size
@@ -295,9 +441,9 @@ class App:
             return
         if self.eye_tracker.status in (EyeTracker.CAMERA_ERROR, EyeTracker.MODEL_ERROR):
             draw_banner(self.surface, self.eye_tracker.error_message, self.fonts)
-        elif not self.face_visible:
+        elif not self.face_visible and self.current.show_face_warning:
             draw_banner(self.surface, "Yüzünüz algılanmıyor. Seçimler durduruldu.", self.fonts)
-        else:
+        elif not self.paused:
             pose = self.gaze_tracker.pose_state
             if pose is not None and pose.warn and self.prefs.pose_warning and self.current.show_pose_warning:
                 draw_pose_banner(self.surface, f"{pose.hint}  ·  R: hızlı düzelt", pose.offset, self.fonts)
@@ -305,11 +451,11 @@ class App:
     def _draw_toast(self) -> None:
         """Bilgi mesajını aşağıdan kayarak gelen, sonra solan bir şerit olarak çizer."""
         age = time.monotonic() - self._toast_started
-        if age > TOAST_SECONDS or not self._toast_text:
+        if age > self._toast_seconds or not self._toast_text:
             return
         width, height = self.screen_size
         rise = min(1.0, age / 0.2)                              # ilk 0.2 sn: aşağıdan kayarak gel
-        fade = min(1.0, (TOAST_SECONDS - age) / 0.4)            # son 0.4 sn: sol
+        fade = min(1.0, (self._toast_seconds - age) / 0.4)            # son 0.4 sn: sol
         image = self.fonts.body.render(self._toast_text, True, theme.INK)
         box = image.get_rect().inflate(self.fonts.px(48), self.fonts.px(22))
         box.midbottom = (width // 2, height - self.fonts.px(30) + int((1 - rise) * self.fonts.px(40)))
