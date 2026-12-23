@@ -7,6 +7,9 @@ Sıra:
    sağa-sola, sonra yukarı-aşağı yavaşça çevirir. Hedef sabit olduğu için bu veri, baş
    dönünce gözün ne kadar ters döndüğünü modele öğretir. Bu bölüm olmadan model başın
    etkisini öğrenemiyordu ve kullanıcı başını çevirince imleç uçuyordu.
+   Noktanın altında (dikeyde yanında) bir gösterge başın o anki yönünü gösterir; iki uçtaki
+   işarete ulaşılınca bölüm biter. Kayıtlarda kullanıcılar ya başını hiç çevirmemiş ya da
+   ±34° gibi kullanımda hiç olmayacak kadar çevirmişti; ikisinde de öğrenilen değer bozuluyordu.
 3. 4 kontrol noktası: ızgaranın arasında; modelin görmediği yerlerde hatayı ölçmek için.
 
 İstenirse önceki kalibrasyonlar da eğitime katılır (BAKISLA_CALIBRATION_HISTORY, varsayılan 0);
@@ -33,7 +36,10 @@ from ui.widgets import draw_text_center
 MOVE_SECONDS = 0.6
 SETTLE_SECONDS = 0.45
 COLLECT_SECONDS = 1.1
-HEAD_MOTION_SECONDS = 5.0
+HEAD_MOTION_SECONDS = 5.0       # baş bölümü en az bu kadar sürer (iki uca ulaşılsa da)
+HEAD_MOTION_MAX_SECONDS = 10.0  # uçlara ulaşılamasa da bu süreden sonra devam edilir
+HEAD_GOAL_DEGREES = {"head_lr": 10.0, "head_ud": 8.0}  # göstergedeki uç işaretleri
+HEAD_GAUGE_DEGREES = 20.0       # göstergenin bir ucu kaç dereceye karşılık gelir
 MIN_SAMPLES_PER_POINT = 10
 MIN_SAMPLES_HEAD_MOTION = 40
 RESULT_SECONDS = 6.0
@@ -46,8 +52,8 @@ CHECK_Y = (0.30, 0.70)
 
 GRID, HEAD_LR, HEAD_UD, CHECK = "grid", "head_lr", "head_ud", "check"
 HEAD_INSTRUCTIONS = {
-    HEAD_LR: "Noktadan gözünüzü ayırmadan başınızı yavaşça sağa ve sola çevirin.",
-    HEAD_UD: "Noktadan gözünüzü ayırmadan başınızı yavaşça yukarı ve aşağı eğin.",
+    HEAD_LR: "Gözünüz noktada kalsın; başınızı yavaşça sağa ve sola çevirip çizgiyi iki uçtaki işarete getirin.",
+    HEAD_UD: "Gözünüz noktada kalsın; başınızı yavaşça kaldırıp eğerek çizgiyi iki uçtaki işarete getirin.",
 }
 
 
@@ -84,6 +90,9 @@ class CalibrationScreen(Screen):
         self.result_text = ""
         self.result_note = ""
         self._last_frame_id = -1
+        self._head_reference: Optional[np.ndarray] = None  # ızgaradaki ortanca baş açısı (yaw, pitch)
+        self._head_offset = 0.0                            # baş bölümünde o anki sapma (derece, ekran yönünde)
+        self._head_reached = set()                         # ulaşılan uçlar: -1 ve/veya +1
 
     def on_enter(self, **kwargs) -> None:
         """Kalibrasyonu baştan başlatır."""
@@ -99,6 +108,9 @@ class CalibrationScreen(Screen):
         self.result_text = ""
         self.result_note = ""
         self._last_frame_id = -1
+        self._head_reference = None
+        self._head_offset = 0.0
+        self._head_reached = set()
 
     def handle_event(self, event: pygame.event.Event) -> None:
         """Sonuç ekranında Boşluk ile beklemeden menüye geçilir."""
@@ -110,8 +122,40 @@ class CalibrationScreen(Screen):
         return self.points[self.index][1]
 
     def _collect_seconds(self) -> float:
-        """Bu noktada kaç saniye örnek toplanacağı."""
+        """Bu noktada en az kaç saniye örnek toplanacağı."""
         return HEAD_MOTION_SECONDS if self._kind() in HEAD_INSTRUCTIONS else COLLECT_SECONDS
+
+    def _collection_done(self) -> bool:
+        """Bu noktadaki toplama bitti mi? Baş bölümünde iki uca da ulaşılmış olmalı (ya da süre doldu)."""
+        collect_time = self.phase_time - MOVE_SECONDS - SETTLE_SECONDS
+        if self._kind() not in HEAD_INSTRUCTIONS:
+            return collect_time >= COLLECT_SECONDS
+        if collect_time >= HEAD_MOTION_MAX_SECONDS:
+            return True
+        return collect_time >= HEAD_MOTION_SECONDS and len(self._head_reached) == 2
+
+    def _update_head_gauge(self) -> None:
+        """Baş bölümünde başın ızgaradaki duruşa göre sapmasını (derece) ve ulaşılan uçları günceller.
+
+        Ekran yönünde işaretlenir: baş ekranın sağına dönünce (yaw azalır) ve yukarı kalkınca
+        (pitch artar) gösterge de o yöne gider.
+        """
+        kind = self._kind()
+        if kind not in HEAD_INSTRUCTIONS:
+            return
+        if self._head_reference is None:
+            rows = [row for (_, k), samples in zip(self.points, self.samples) if k == GRID for row in samples]
+            if not rows:
+                return
+            self._head_reference = np.median(np.asarray(rows)[:, 2:4], axis=0)
+            self._head_reached = set()
+        sample = self.app.eye_tracker.latest_sample()
+        if sample is None or sample.head is None:
+            return
+        yaw, pitch = np.degrees(np.asarray(sample.head[:2]) - self._head_reference)
+        self._head_offset = float(-yaw if kind == HEAD_LR else pitch)
+        if self.phase_time >= MOVE_SECONDS + SETTLE_SECONDS and abs(self._head_offset) >= HEAD_GOAL_DEGREES[kind]:
+            self._head_reached.add(1 if self._head_offset > 0 else -1)
 
     def update(self, dt: float, gaze: Optional[Point]) -> None:
         """Zamanı ilerletir, kayıt aşamasındaysa örnekleri toplar."""
@@ -129,10 +173,11 @@ class CalibrationScreen(Screen):
             return
 
         self.phase_time += dt
+        self._update_head_gauge()
         if self.phase_time >= MOVE_SECONDS + SETTLE_SECONDS:
             self._collect_sample()
 
-        if self.phase_time >= MOVE_SECONDS + SETTLE_SECONDS + self._collect_seconds():
+        if self._collection_done():
             needed = MIN_SAMPLES_HEAD_MOTION if self._kind() in HEAD_INSTRUCTIONS else MIN_SAMPLES_PER_POINT
             if len(self.samples[self.index]) < needed:
                 # Yeterli örnek yoksa (ör. göz kırpma) bu noktada biraz daha kal.
@@ -140,6 +185,7 @@ class CalibrationScreen(Screen):
                 return
             self.index += 1
             self.phase_time = 0.0
+            self._head_reference = None
             if self.index >= len(self.points):
                 self._finish()
 
@@ -161,7 +207,8 @@ class CalibrationScreen(Screen):
         settings = self.app.settings
         history = load_recent(settings.calibration_log_dir, self.app.screen_size,
                               settings.calibration_history)
-        self.result = fit_calibration(points, history)
+        geometry = self.app.screen_geometry if settings.geometric_model else None
+        self.result = fit_calibration(points, history, geometry)
         self.finished = True
         self.phase_time = 0.0
         finished_at = time.monotonic()
@@ -278,6 +325,8 @@ class CalibrationScreen(Screen):
         draw_text_center(surface, f"{progress}   ·   Göz kırpmanız sorun değil", fonts.small,
                          theme.INK_SOFT, (width // 2, center_y + fonts.px(50)))
         self._draw_target(surface)
+        if kind in HEAD_INSTRUCTIONS and self.phase_time >= MOVE_SECONDS:
+            self._draw_head_gauge(surface, kind)
 
     def _draw_result(self, surface: pygame.Surface) -> None:
         """Sonuç cümlesini ve kontrol noktalarında hedef/tahmin karşılaştırmasını çizer."""
@@ -303,6 +352,33 @@ class CalibrationScreen(Screen):
         for line in lines:
             draw_text_center(surface, line, fonts.small, theme.INK_SOFT, (width // 2, y))
             y += fonts.px(34)
+
+    def _draw_head_gauge(self, surface: pygame.Surface, kind: str) -> None:
+        """Baş bölümünde başın yönünü gösteren çizgi: ortada nokta, iki uçta hedef işaretleri.
+
+        Sağa-sola bölümünde çizgi noktanın altında yataydır, yukarı-aşağı bölümünde noktanın
+        sağında dikeydir. Ulaşılan uç işareti dolu çizilir.
+        """
+        fonts = self.app.fonts
+        cx, cy = (int(v) for v in self.points[self.index][0])
+        horizontal = kind == HEAD_LR
+        half = fonts.px(260 if horizontal else 115)  # dikey çizgi talimat yazısına değmesin
+        goal = HEAD_GOAL_DEGREES[kind] / HEAD_GAUGE_DEGREES * half
+        offset = float(np.clip(self._head_offset / HEAD_GAUGE_DEGREES, -1.0, 1.0)) * half
+
+        def at(t: float) -> Tuple[int, int]:
+            """Çizgi üzerindeki konum (t: merkezden piksel, ekran yönünde)."""
+            return (cx + int(t), cy + fonts.px(110)) if horizontal else (cx + fonts.px(130), cy - int(t))
+
+        pygame.draw.line(surface, theme.BORDER, at(-half), at(half), fonts.px(4))
+        for side in (-1, 1):
+            reached = side in self._head_reached
+            pygame.draw.circle(surface, theme.ACCENT if reached else theme.SURFACE, at(side * goal), fonts.px(14))
+            pygame.draw.circle(surface, theme.ACCENT, at(side * goal), fonts.px(14), 3)
+        pygame.draw.circle(surface, theme.INK, at(offset), fonts.px(9))
+        if len(self._head_reached) == 2:
+            draw_text_center(surface, "Tamam, noktaya bakmaya devam edin", fonts.small, theme.ACCENT,
+                             (cx, cy + fonts.px(170) if horizontal else cy + half + fonts.px(45)))
 
     def _draw_target(self, surface: pygame.Surface) -> None:
         """Hedef noktayı hareket, bekleme ve kayıt aşamasına göre çizer."""

@@ -7,6 +7,10 @@ aynı yöne kayabilir. Yeniden kalibrasyon (~40 sn) yerine bu ekran 2 saniyede b
     3. Tahminlerin medyanı ile noktanın gerçek yeri arasındaki fark, kayma düzeltmesi
        (core/drift.py) olarak kaydedilir ve kullanıcı kaldığı ekrana döner.
 
+Kullanıcı başını çevirip (yüz 1.5 sn'den uzun görünmeyince) geri döndüğünde bu ekran
+otomatik de açılır (Ayarlar > Dönünce düzelt). Kayıtlarda farklı bir oturuşta hata
+~310 px'e çıkarken tek noktalık bu düzeltme ~200 px'e indiriyordu.
+
 Not: Bu yalnızca sabit kaymayı düzeltir. Duruş çok değiştiyse (duruş uyarısı çıkıyorsa)
 önce kalibrasyondaki duruşa dönmek ya da yeniden kalibre etmek daha iyi sonuç verir.
 """
@@ -23,6 +27,7 @@ from ui.widgets import draw_ring, draw_text_center
 SETTLE_SECONDS = 0.8
 COLLECT_SECONDS = 1.0
 RESULT_SECONDS = 1.6
+AUTO_RESULT_SECONDS = 1.0  # otomatik açıldığında sonuç daha kısa gösterilir
 MIN_SAMPLES = 8
 
 
@@ -38,11 +43,13 @@ class QuickFixScreen(Screen):
         self.return_to = "menu"
         self.phase_time = 0.0
         self.result_text = ""
+        self.auto = False
 
     def on_enter(self, **kwargs) -> None:
         """Düzeltmeyi baştan başlatır; bitince dönülecek ekranı saklar."""
         super().on_enter(**kwargs)
         self.return_to = kwargs.get("return_to", "menu")
+        self.auto = bool(kwargs.get("auto", False))
         self.phase_time = 0.0
         self.result_text = ""
 
@@ -61,8 +68,12 @@ class QuickFixScreen(Screen):
             self.app.gaze_tracker.reset()
             self.result_text = f"Düzeltildi: imleç {amount:.0f} piksel kaydırıldı"
             self.phase_time = SETTLE_SECONDS + COLLECT_SECONDS
-        elif self.result_text and self.phase_time >= SETTLE_SECONDS + COLLECT_SECONDS + RESULT_SECONDS:
+        elif self.result_text and self.phase_time >= SETTLE_SECONDS + COLLECT_SECONDS + self._result_seconds():
             self.app.go_to(self.return_to, keep=True)
+
+    def _result_seconds(self) -> float:
+        """Sonucun ekranda kalma süresi."""
+        return AUTO_RESULT_SECONDS if self.auto else RESULT_SECONDS
 
     def draw(self, surface: pygame.Surface) -> None:
         """Ortadaki hedefi, ilerlemeyi ve sonucu çizer."""
@@ -74,10 +85,11 @@ class QuickFixScreen(Screen):
             draw_text_center(surface, self.result_text, fonts.body_large, theme.ACCENT,
                              (center[0], center[1] - fonts.px(130)))
         else:
-            draw_text_center(surface, "Ortadaki noktaya bakın", fonts.body_large, theme.INK,
-                             (center[0], center[1] - fonts.px(170)))
-            draw_text_center(surface, "Başınızı rahat bırakın; 2 saniye sürer.", fonts.body,
-                             theme.INK_SOFT, (center[0], center[1] - fonts.px(115)))
+            title = "Tekrar hoş geldiniz: ortadaki noktaya bakın" if self.auto else "Ortadaki noktaya bakın"
+            note = ("İmleç kaymasın diye 2 saniyelik düzeltme (Ayarlar'dan kapatılabilir)" if self.auto
+                    else "Başınızı rahat bırakın; 2 saniye sürer.")
+            draw_text_center(surface, title, fonts.body_large, theme.INK, (center[0], center[1] - fonts.px(170)))
+            draw_text_center(surface, note, fonts.body, theme.INK_SOFT, (center[0], center[1] - fonts.px(115)))
         pulse = 1 + 0.08 * math.sin(self.phase_time * 8)
         pygame.draw.circle(surface, theme.ACCENT_SOFT, center, int(fonts.px(30) * pulse))
         pygame.draw.circle(surface, theme.ACCENT, center, fonts.px(12))

@@ -72,7 +72,10 @@ class Settings:
     sheet_dwell_seconds: float
     smoothing: float
     reading_wpm: float
+    break_minutes: float
     fullscreen: bool
+    screen_width_cm: float
+    geometric_model: bool
     window_width: int
     window_height: int
     model_path: Path
@@ -108,7 +111,10 @@ def load_settings() -> Settings:
         sheet_dwell_seconds=_read_float("SHEET_DWELL_SECONDS", 2.0, 1.0, 5.0),
         smoothing=_read_float("SMOOTHING", 0.25, 0.05, 1.0),
         reading_wpm=_read_float("READING_WPM", 180, 60, 600),
+        break_minutes=_read_float("BREAK_MINUTES", 20.0, 1.0, 120.0),
         fullscreen=_read_bool("FULLSCREEN", True),
+        screen_width_cm=_read_float("SCREEN_WIDTH_CM", 0.0, 0.0, 150.0),
+        geometric_model=_read_bool("GEOMETRIC_MODEL", False),
         window_width=_read_int("WINDOW_WIDTH", 1280, 800, 3840),
         window_height=_read_int("WINDOW_HEIGHT", 720, 600, 2160),
         model_path=Path(os.environ.get(ENV_PREFIX + "MODEL_PATH") or model_default),

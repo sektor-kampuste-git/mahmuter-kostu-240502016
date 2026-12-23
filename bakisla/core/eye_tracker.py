@@ -35,6 +35,7 @@ class EyeSample:
     timestamp: float
     face_found: bool = False
     eyes_open: bool = False
+    both_closed: bool = False              # iki göz birden kapalı (göz kapatma hareketleri için)
     features: Optional[np.ndarray] = None  # [x, y]: irisin göz içindeki göreli konumu
     head: Optional[np.ndarray] = None      # [sağa-sola dönüş, yukarı-aşağı eğilme, x konumu, y konumu]
     lids: Optional[np.ndarray] = None      # [göz açıklığı, üst kapağın konumu]: dikey bakış ipucu
@@ -47,12 +48,16 @@ class EyeSample:
 
     @property
     def model_input(self) -> Optional[np.ndarray]:
-        """Kalibrasyon modelinin girdisi: 2 iris + 4 baş + 2 göz kapağı özelliği (8 sayı)."""
+        """Kalibrasyon modelinin girdisi: 2 iris + 4 baş + 2 göz kapağı + baş z konumu (9 sayı).
+
+        Baş z konumu (cm) kameraya uzaklığın eksi işaretlisidir; bilinmiyorsa 0 yazılır.
+        """
         if self.features is None:
             return None
         head = self.head if self.head is not None else np.zeros(4)
         lids = self.lids if self.lids is not None else np.zeros(2)
-        return np.concatenate([self.features, head, lids])
+        depth = self.pose[5] if self.pose is not None else 0.0
+        return np.concatenate([self.features, head, lids, [depth]])
 
 
 def head_pose(matrix) -> Optional[np.ndarray]:
@@ -125,6 +130,7 @@ def extract_sample(landmarks, frame_w: int, frame_h: int, frame_id: int, matrix=
     sample.features = np.array([(right[0] + left[0]) / 2.0, (right[1] + left[1]) / 2.0])
     sample.lids = np.array([(right[2] + left[2]) / 2.0, (right[3] + left[3]) / 2.0])
     sample.eyes_open = min(right[2], left[2]) > BLINK_THRESHOLD
+    sample.both_closed = max(right[2], left[2]) <= BLINK_THRESHOLD
     sample.preview_points = [tuple(points[i]) for i in (33, 133, 362, 263, 468, 473)]
     return sample
 

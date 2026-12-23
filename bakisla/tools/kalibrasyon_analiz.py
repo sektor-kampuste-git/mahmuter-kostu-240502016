@@ -29,13 +29,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from core.calibration_store import load_recent, points_from_log  # noqa: E402
 from core.gaze_mapper import CalibrationPoint, fit_calibration  # noqa: E402
+from config import load_settings  # noqa: E402
+from core.screen_geometry import screen_geometry  # noqa: E402
 from core.validation import PROTOCOL  # noqa: E402
 
 LOG_DIR = Path(__file__).resolve().parent.parent / "kalibrasyon_kayitlari"
 ROUND_ORDER = [r.key for r in PROTOCOL]
 
 # Model girdisi sırasıyla doğrulama satırındaki sütun adları (core/eye_tracker.EyeSample.model_input)
-MODEL_INPUT_COLUMNS = ["iris_x", "iris_y", "yaw", "pitch", "tx", "ty", "goz_acikligi", "ust_kapak"]
+MODEL_INPUT_COLUMNS = ["iris_x", "iris_y", "yaw", "pitch", "tx", "ty", "goz_acikligi", "ust_kapak", "tz"]
 # Kaymayı açıklayabilecek değişkenler: (rapor adı, doğrulama sütunu)
 COVARIATES = [("zaman (dk)", "zaman_sn"), ("yaw", "yaw"), ("pitch", "pitch"), ("roll", "roll"),
               ("tx (cm)", "tx"), ("ty (cm)", "ty"), ("tz (cm)", "tz"),
@@ -61,6 +63,18 @@ def load_logs(folder: Path):
     return calibrations, validations
 
 
+def log_geometry(log: dict):
+    """Işın modeli açıksa (BAKISLA_GEOMETRIC_MODEL=1) kaydın ekran boyutuyla geometri; kapalıysa None.
+
+    Uygulamayla aynı modeli kurmak için .env'deki ayara uyulur. Ekran genişliği bu bilgisayardan okunur.
+    """
+    settings = load_settings()
+    if not settings.geometric_model:
+        return None
+    size = tuple(int(v) for v in log["ekran"])
+    return screen_geometry(size, size[0], settings.screen_width_cm)
+
+
 def calibration_points(log: dict) -> List[CalibrationPoint]:
     """Kalibrasyon kaydındaki noktaları model eğitimi için hazırlar (baş bölümü işaretiyle)."""
     return points_from_log(log)
@@ -79,7 +93,7 @@ def fit_variant(calibration: dict, folder: Path, history_count: int, use_head_ph
                           before_id=calibration["_kimlik"])
     if not use_head_phase:
         history = [[p for p in session if not p.head_motion] for session in history]
-    return fit_calibration(points, history)
+    return fit_calibration(points, history, log_geometry(calibration))
 
 
 def calibration_reference(log: dict) -> Dict[str, float]:
@@ -199,7 +213,7 @@ def report_loo(calibrations: Dict[str, dict]) -> None:
     print("1. KALİBRASYON İÇİ HATA (tek tek dışarıda bırakma) - ek bilgi, zamanla kaymayı göremez")
     print("=" * 100)
     for cal_id, log in calibrations.items():
-        result = fit_calibration(calibration_points(log))
+        result = fit_calibration(calibration_points(log), geometry=log_geometry(log))
         if result is None:
             print(f"  {cal_id}: yeterli veri yok")
             continue
