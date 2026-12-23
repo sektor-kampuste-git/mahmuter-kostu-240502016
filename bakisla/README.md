@@ -20,6 +20,8 @@ Kullanım senaryoları:
 - [x] **Aşama 2:** Tarif Asistanı
 - [x] **Aşama 3:** Nota Sayfası Çevirici
 - [x] **Aşama 4:** Okuma Asistanı
+- [x] **Aşama 5:** Benzer projelerden öğrenilenler: akan sayfa, kaldığın yer, göz kapatma hareketleri,
+  göz molası, sesli tarif, porsiyon hesabı ([ayrıntı](#benzer-projelerden-öğrenilenler))
 
 ## Klasör yapısı
 
@@ -34,17 +36,24 @@ bakisla/
 │   ├── camera.py         Webcam açma / kare okuma (OpenCV)
 │   ├── eye_tracker.py    MediaPipe ile yüz noktaları ve iris konumu (ayrı thread)
 │   ├── gaze_mapper.py    İris + baş dönüşü + göz kapağı -> ekran koordinatı (polinom regresyon)
+│   ├── screen_geometry.py  Ekranın cm boyutu ve kameranın yeri (deneysel ışın modeli için)
 │   ├── gaze_tracker.py   Bakış takibi: eşleme + kayma düzeltme + yumuşatma + yüz kaybı kontrolü
 │   ├── drift.py          Kayma düzeltme (hızlı düzelt, seçimlerden öğrenme)
 │   ├── pose_monitor.py   Duruş izleme: baş kalibrasyondaki yerden ne kadar uzaklaştı
 │   ├── preferences.py    Ayarlar ekranındaki tercihleri kaydetme/okuma
 │   ├── smoothing.py      Titreme azaltma (medyan + üstel ortalama)
 │   ├── dwell.py          Bakarak seçim zamanlayıcısı
+│   ├── eye_gestures.py   Yarı kapalı göz karelerini ayıklama, göz kapatma hareketleri
+│   ├── eye_health.py     Ekrana bakma süresi, göz kırpma sıklığı, mola zamanı
+│   ├── speech.py         Türkçe Windows sesiyle sesli okuma
 │   ├── recipes.py        Tarif dosyasını okuma ve doğrulama
-│   ├── countdown.py      Mutfak zamanlayıcısı (geri sayım)
+│   ├── countdown.py      Mutfak zamanlayıcıları (aynı anda en fazla 3)
+│   ├── portions.py       Malzeme miktarlarını porsiyona göre çarpma
+│   ├── half_page.py      Akan sayfa: notanın okunmayan yarısını yenileme
 │   ├── sheet_pages.py    Nota sayfalarını resim/PDF'ten okuma
 │   ├── lessons.py        Ders metnini okuma ve doğrulama
 │   ├── reading_tracker.py  Paragraf bazında bakış süresi ve geri dönüş sayımı
+│   ├── bookmarks.py      Metinlerde kalınan yeri hatırlama
 │   ├── documents.py      Kullanıcı belgesini (TXT, MD, PDF) okuma ve paragraflara bölme
 │   ├── llm.py            Yerel dil modeliyle (Ollama) zorlanılan paragrafı açıklama
 │   └── validation.py     Doğruluk testi: protokol, rastgele hedefler, kayıt biçimi
@@ -63,6 +72,7 @@ bakisla/
 │   ├── reading.py        Mod 3: Okuma Asistanı ve özet ekranı
 │   ├── validation.py     Doğruluk testi ekranı (V)
 │   ├── settings.py       Ayarlar ekranı (bakarak değiştirilen tercihler)
+│   ├── eye_break.py      Göz molası: ekrana bakılmadığı sürece ilerleyen 20 saniye (B)
 │   └── quick_fix.py      Hızlı düzelt: bir noktaya bakarak kaymayı sıfırlama (R)
 ├── data/
 │   ├── tarifler.json     Örnek tarifler (Mercimek Çorbası, Menemen)
@@ -72,6 +82,7 @@ bakisla/
 ├── tools/
 │   ├── ornek_nota_uret.py    Örnek nota sayfalarını üreten araç
 │   └── kalibrasyon_analiz.py Kalibrasyon ve doğruluk testi kayıtlarını analiz eder
+├── tests/                Çekirdek mantığın birim testleri
 ├── models/
 │   └── face_landmarker.task   MediaPipe'ın hazır yüz/iris modeli
 └── docs/
@@ -129,15 +140,17 @@ için `BAKISLA_LLM_THINK=off`).
 1. Açılışta kamera görüntünüz ve göz noktalarınız görünür. Yüzünüz 3 saniye
    boyunca algılanınca kalibrasyon kendiliğinden başlar (beklemek istemezseniz Boşluk).
 2. Ekranda sırayla 9 nokta çıkar; başınızı mümkün olduğunca sabit tutup her noktaya bakın.
-   Sonra ortadaki noktaya bakarken ekrandaki yazıya göre başınızı önce sağa-sola, sonra
-   yukarı-aşağı yavaşça çevirin (5'er saniye). En son 4 kontrol noktası gelir. Toplam ~40 saniye;
+   Sonra ortadaki noktaya bakarken başınızı önce sağa-sola, sonra yukarı-aşağı yavaşça çevirin:
+   noktanın yanındaki çizgi başınızın yönünü gösterir, iki uçtaki halkaya ulaşınca bölüm biter
+   (fazla çevirmenize gerek yok, ~10°). En son 4 kontrol noktası gelir. Toplam ~40-45 saniye;
    göz kırpmanız sorun değil. Baş hareketi bölümü, başınızı çevirdiğinizde imlecin kaymamasını sağlar.
 3. Sonuç ekranında ortalama sapma ve kontrol noktalarında nereye bakıldığı (halka) ile
    programın tahmini (dolu nokta) gösterilir. Boşluk ile beklemeden devam edebilirsiniz.
 4. Ardından ana menü açılır. Yeşil daire baktığınız yeri gösterir.
    Bir kutuya bakmaya devam ettikçe halka dolar, dolunca seçim yapılır.
 5. Modlarda sol üstteki **Menü** butonuna 2 saniye bakarak ana menüye dönersiniz.
-6. Ana menünün alt sırasında **Ayarlar**, **Hızlı düzelt** ve **Yeniden kalibre et** butonları vardır.
+6. Ana menünün alt sırasında **Ayarlar**, **Göz molası**, **Hızlı düzelt** ve
+   **Yeniden kalibre et** butonları vardır.
 
 | Tuş | İşlev |
 |---|---|
@@ -146,9 +159,30 @@ için `BAKISLA_LLM_THINK=off`).
 | `Q` / `Esc` | Çıkış |
 | `+` / `-` | Seçim süresini 0.25 sn artır / azalt |
 | `R` | Hızlı düzelt: ortadaki noktaya 1 saniye bakarak kaymayı sıfırla |
+| `P` | Bakışla seçimi duraklat / sürdür |
+| `B` | Göz molası |
 | `T` | Fare modu: bakış yerine fare imleci kullanılır (kamerasız test için) |
 | `V` | Doğruluk testi (kalibrasyondan sonra; aşağıya bakın) |
 | `Boşluk` | Açılış ekranında kalibrasyonu hemen başlat |
+
+### Gözleri kapatarak kontrol
+
+Uzun süre bir yere bakmak (ör. tarifi düşünmek) istemeden seçim yapabilir. Bunun için:
+
+- **2 saniye kapatmak** bakışla seçimi duraklatır; kısa bir ses duyunca gözünüzü açabilirsiniz.
+  İçerik ekranda kalır, hiçbir buton dolmaz. Devam etmek için alttaki kutuya bakın ya da yine 2 saniye kapatın.
+- **0,6-1,5 saniye kapatmak** baktığınız butonu hemen seçer. Bu varsayılan olarak kapalıdır;
+  Ayarlar > Göz kapatma > "seç ve duraklat" ile açılır.
+
+Normal göz kırpma (0,5 saniyeden kısa) hiçbir şey yapmaz. Başınız aşağı eğikken ve Nota Çevirici'de
+bu hareketler çalışmaz, çünkü tezgâha ya da enstrümana bakan göz kameraya kapalı görünür.
+
+### Göz molası
+
+20 dakika ekrana bakınca (yalnızca gerçekten bakılan süre sayılır) uygulama mola önerir.
+Mola ekranındaki 20 saniye **yalnızca siz ekrana bakmıyorken** ilerler: başınızı çevirip uzağa bakın
+ya da gözlerinizi kapatın, bitince ses çalar. Kendiliğinden 20 saniye uzaklaştıysanız mola yapmış
+sayılırsınız. Süre `.env` içinde `BAKISLA_BREAK_MINUTES` ile değişir.
 
 ## Doğruluk testi (V)
 
@@ -174,10 +208,17 @@ imleci aramayın. Sonuçlar `kalibrasyon_kayitlari/` klasörüne yazılır ve ş
 2. İlk sayfada malzemeler listelenir. Sağ alttaki **Sonraki** butonuna bakarak adımlara geçin,
    sol alttaki **Önceki** ile geri dönün. Malzeme sayfasında sol alt buton **Tarifler** listesine döndürür.
 3. Süresi olan adımlarda sağ üstte **Zamanlayıcı** çıkar. Ona bakınca geri sayım başlar.
-   Geri sayım siz başka adımlara, hatta ana menüye geçseniz de devam eder.
+   Geri sayım siz başka adımlara, hatta ana menüye geçseniz de devam eder. Aynı anda en fazla
+   3 zamanlayıcı çalışabilir (çorba kaynarken pilav demlensin); diğerleri kutunun altında görünür.
    İptal etmek için kutuya 3 saniye bakın (yanlışlıkla iptal olmasın diye daha uzun).
 4. Süre dolunca üç kısa bip sesi çalar ve kutu kırmızıya döner. Kapatmak için kutuya bakın.
    Kimse kapatmazsa ses bir dakika boyunca 3 saniyede bir tekrarlanır.
+5. Malzeme sayfasında alttaki **porsiyon** kutusuna her bakışta miktarlar 1½ kat, 2 kat, yarım ve
+   özgün tarif arasında değişir ("2 yemek kaşığı" -> "3 yemek kaşığı"). Adım metnindeki sayılar
+   değiştirilmez; adımda ölçü geçiyorsa altta hatırlatma çıkar.
+6. Her adım Türkçe sesle okunur; mutfakta göz çoğu zaman ekranda değil tezgâhtadır. Windows'ta kurulu
+   Türkçe ses kullanılır, internet gerekmez. Ses yoksa uygulama yazıyla devam eder (Ses eklemek için:
+   Windows Ayarlar > Saat ve dil > Konuşma). Kapatmak için Ayarlar > Sesli okuma.
 
 Okunan metin hep ekranın ortasındadır, butonlar köşelerdedir. Böylece adımı okurken
 bakış butonlara kaymaz. Bir butonla seçim yaptıktan sonra gözünüzü butondan ayırmadan
@@ -219,6 +260,16 @@ de genel ayardan bağımsız olarak 2 saniyedir (`BAKISLA_SHEET_DWELL_SECONDS`).
 Klavye veya Bluetooth sayfa çevirme pedalı ile de kullanılabilir: `→` / `PageDown` / `Boşluk` sonraki,
 `←` / `PageUp` önceki sayfa.
 
+### Akan sayfa: hiç buton kullanmadan çevirme
+
+![Akan sayfa: üstte 2. sayfa, altta okunmakta olan 1. sayfa](docs/ekran_akan_sayfa.png)
+
+Soldaki **Akan sayfa** kutusuyla açılır. Siz sayfanın alt yarısını okurken üst yarı bir sonraki
+sayfanın üstüyle değişir; gözünüz yukarı dönünce alt yarı da yenilenir. **Okuduğunuz yarı hiçbir zaman
+değişmez.** Bölme çizgisi iki dizek arasındaki boşluğa yerleştirilir. Notadan gözünüzü ayırınca
+(enstrümana, seyirciye) hiçbir şey değişmez. Başa dönüş (röpriz) olan parçalarda **Önceki** kutusu
+sayfanın tamamını geri getirir.
+
 ### Kendi notalarınızı eklemek
 
 `data/notalar/` klasörüne şunlardan birini koyun:
@@ -259,6 +310,14 @@ Do majör alıştırmalarıdır.
 6. Okuma bitince özet ekranı her paragraf için bakış süresini çubuk olarak gösterir.
    Dikey çizgi beklenen okuma süresidir; zorlanılan paragraflar kırmızı çizilir.
 
+**Kaldığınız yer:** Ekrandan uzaklaşıp döndüğünüzde en son okuduğunuz paragraf birkaç saniye
+"Burada kalmıştınız" diye işaretlenir. Metni kapatıp sonra açarsanız aynı yerden devam edersiniz
+(yalnızca başlık ve paragraf numarası `okuma_yerleri.json` dosyasında tutulur, repoya gitmez).
+
+![Burada kalmıştınız işareti ve okuma odağı](docs/ekran_kaldiginiz_yer.png)
+
+**Okuma odağı** (Ayarlar'dan açılır): okunmayan paragraflar soluklaşır, göz satır atlamasın diye.
+
 **Beklenen okuma süresi** kelime sayısından hesaplanır: dakikada 180 kelime varsayılır
 (`BAKISLA_READING_WPM`). 45 kelimelik bir paragraf için beklenen süre 15 saniye,
 yardımın çıkacağı süre 30 saniyedir. Çok kısa paragraflarda yardım 8 saniyeden önce çıkmaz.
@@ -293,15 +352,19 @@ Mutfakta ya da çalarken ekrandan başınızı çevirmeniz normaldir. Uygulama b
 3. Başınız kalibrasyondaki yerden belirgin uzaklaştıysa (2 cm kayma, 8° dönme ya da %12 yaklaşma)
    üstte bir **duruş göstergesi** çıkar: halka kalibrasyondaki yerinizi, nokta şu anki başınızı
    gösterir ve "Biraz sağa kayın" gibi bir yön yazar. Noktayı halkaya getirince uyarı kaybolur.
-4. Hâlâ küçük bir kayma varsa **Hızlı düzelt** (`R` ya da menüdeki buton): ortadaki noktaya 1 saniye
-   bakarsınız, kayma sıfırlanır ve kaldığınız ekrana dönersiniz. Yeniden kalibrasyondan çok daha kısadır.
-5. **Kendini düzelt** açıkken her bakarak seçimde küçük kaymalar kendiliğinden düzeltilir (kullanıcı
+4. Yüzünüz 1,5 saniyeden uzun kaybolup geri geldiyse **Dönünce düzelt** kendiliğinden açılır
+   ("Tekrar hoş geldiniz"): ortadaki noktaya 1 saniye bakarsınız, imleç yeni oturuşunuza göre
+   ayarlanır ve kaldığınız ekrana dönersiniz. Kayıtlarda farklı bir oturuşta hata ~310 px'e
+   çıkıyor, bu düzeltme onu ~200 px'e indiriyordu. Ayarlar'dan kapatılabilir.
+5. Hâlâ küçük bir kayma varsa **Hızlı düzelt** (`R` ya da menüdeki buton) aynı düzeltmeyi elle yapar.
+   Yeniden kalibrasyondan çok daha kısadır.
+6. **Kendini düzelt** açıkken her bakarak seçimde küçük kaymalar kendiliğinden düzeltilir (kullanıcı
    butonun ortasına bakıyordu varsayımıyla, sınırlı ve yavaşça).
 
 ## Ayarlar ekranı
 
 Menüdeki **Ayarlar** butonuyla açılır; her tercih büyük bir karttır, karta bakınca değer bir
-sonrakine geçer. Seçimler `kullanici_ayarlari.json` dosyasına kaydedilir (repoya gitmez) ve bir
+sonrakine geçer. İki sayfa vardır: **Bakış** ve **Modlar ve görünüm** (sağ üstten geçilir). Seçimler `kullanici_ayarlari.json` dosyasına kaydedilir (repoya gitmez) ve bir
 sonraki açılışta hatırlanır.
 
 | Tercih | Seçenekler |
@@ -314,6 +377,12 @@ sonraki açılışta hatırlanır.
 | Ses | açık / kapalı |
 | Duruş uyarısı | açık / kapalı |
 | Kendini düzelt | açık / kapalı |
+| Dönünce düzelt | açık / kapalı |
+| Göz kapatma | kapalı / duraklat / seç ve duraklat |
+| Sesli okuma | açık / kapalı |
+| Göz molası hatırlatması | açık / kapalı |
+| Akan sayfa | açık / kapalı |
+| Okuma odağı | açık / kapalı |
 
 ## Ayarlar
 
@@ -328,6 +397,7 @@ Ayarlar ortam değişkenlerinden okunur. En kolay yol `.env.example` dosyasını
 | `BAKISLA_SHEET_DWELL_SECONDS` | `2.0` | Nota Çevirici'de sayfa çevirme süresi (sn) |
 | `BAKISLA_SHEET_DIR` | `data/notalar` | Notaların okunduğu klasör |
 | `BAKISLA_READING_WPM` | `180` | Okuma Asistanı'nda dakikada okunan kelime varsayımı |
+| `BAKISLA_BREAK_MINUTES` | `20` | Kaç dakika ekrana bakınca göz molası önerilsin |
 | `BAKISLA_DOCS_DIR` | `data/belgeler` | Okuma Asistanı belgelerinin klasörü |
 | `BAKISLA_LLM_ENABLED` | `1` | `0` yapılırsa yerel dil modeli kullanılmaz |
 | `BAKISLA_LLM_MODEL` | `gpt-oss:20b` | Ollama'daki model adı |
@@ -336,6 +406,8 @@ Ayarlar ortam değişkenlerinden okunur. En kolay yol `.env.example` dosyasını
 | `BAKISLA_SMOOTHING` | `0.25` | Yumuşatma katsayısı; küçük değer daha sakin imleç |
 | `BAKISLA_FULLSCREEN` | `1` | `0` yapılırsa pencere modunda açılır |
 | `BAKISLA_CALIBRATION_HISTORY` | `0` | Yeni kalibrasyona katılacak önceki kalibrasyon sayısı (deneysel) |
+| `BAKISLA_GEOMETRIC_MODEL` | `0` | Deneysel ışın modeli (yatay bakışı uzaklık ve yana kaymayla hesaplar); kayıtlarda net kazanç görülmedi |
+| `BAKISLA_SCREEN_WIDTH_CM` | `0` | Işın modeli için ekran genişliği (cm); `0` = Windows'tan oku |
 | `BAKISLA_SAVE_CALIBRATION` | `1` | Kalibrasyonun ham sayılarını `kalibrasyon_kayitlari/` klasörüne yazar (görüntü yazılmaz) |
 
 Hatalı bir değer girilirse program çökmez; konsola uyarı yazıp varsayılanı kullanır.
@@ -358,6 +430,26 @@ Kamera karesi ──> MediaPipe FaceLandmarker ──> 478 yüz noktası
 ```
 
 Ayrıntılı anlatım: [docs/kod-aciklamasi.md](docs/kod-aciklamasi.md)
+
+## Testler
+
+Çekirdek mantık (göz hareketleri, akan sayfa, porsiyon, zamanlayıcılar, okuma takibi) kamerasız test edilir:
+
+```powershell
+.venv\Scripts\python -m unittest discover -s tests -t .
+```
+
+## Benzer projelerden öğrenilenler
+
+| Kaynak | Orada ne var | Bakışla'da nasıl |
+|---|---|---|
+| [Automated Page Turner for Musicians](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7861241/) (Tabone, Bonnici, Cristina, 2020) ve [forScore yarım sayfa çevirme](https://forscore.co/?p=769) | Sayfanın bakılmayan yarısını yenilemek | Akan sayfa; bölme çizgisi ayrıca dizeklerin arasına yerleştirilir |
+| [Gazemarks](https://oro.open.ac.uk/22672) (Kern, Marshall, Schmidt, 2010) | Dikkati dağılan kullanıcıya son baktığı yeri göstermek | Okuma Asistanı'nda "Burada kalmıştınız" |
+| [OptiKey](https://github.com/OptiKey/OptiKey) | Bakışla yazma, uyku tuşu, sesli okuma | Duraklatma ve tarif adımlarını sesli okuma |
+| [EyeSense](https://github.com/8ernity/EyeSense), [eye-tracker](https://github.com/shaal/eye-tracker) | Göz kırparak tıklama | Göz kapatarak seçme; doğal kırpmayla karışmasın diye en az 0,6 saniye |
+| 20-20-20 önerisi | Saate bakan hatırlatıcılar | Yalnızca ekrana bakılan süreyi sayan, bakınca duran mola |
+
+Bu projelerden kod alınmadı; fikirler Bakışla'nın yapısına göre baştan yazıldı.
 
 ## Doğruluğu artırmak için ipuçları
 
@@ -384,13 +476,17 @@ Ayrıntılı anlatım: [docs/kod-aciklamasi.md](docs/kod-aciklamasi.md)
 ## Bilinen sınırlamalar
 
 - Webcam ile göz takibi özel cihazlar kadar hassas değildir; tipik sapma birkaç santimetredir.
-  Bu yüzden arayüzde büyük butonlar ve ekran kenarları kullanılır.
+  Bu yüzden arayüzde büyük butonlar ve ekran kenarları kullanılır. Kayıtlarda aynı oturuşta ortalama
+  sapma ~150 px (1920x1200 ekranda), oturuş değişince ~2 katı; bu yüzden "Dönünce düzelt" var.
 - Yatay doğruluk dikeyden daha iyidir: irisin dikey hareketi yatayın yaklaşık beşte biri kadardır
   ve göz kapakları irisi kısmen örter. Bu yüzden model, dikey bakış için göz kapağının konumunu da
   kullanır; kayıtlarda bu, dikey hatayı yaklaşık yarıya indirdi.
 - Ekran kenarındaki butonlar (Menü, sayfa çevirme, zamanlayıcı) ekranın biraz dışına bakıldığında da
   seçilir; bakış noktası ekran kenarına sabitlendiği için köşeler kolay hedeflerdir.
 - Büyük kafa hareketlerinde kalibrasyon bozulur.
+- Göz kırpma sayısı tıbbi bir ölçüm değildir; kamera saniyede ~15 kare okuduğu için bazı kırpmalar kaçabilir.
+- Akan sayfa ve göz kapatma hareketleri sahte kullanıcıyla ve kısa bir kamera kaydıyla denendi; gerçek bir
+  enstrüman çalarken henüz ölçülmedi. Bu yüzden akan sayfa ve göz kapatarak seçme kapalı gelir.
 - Yerel dil modeli bazen tuhaf bir benzetme ya da küçük bir hata yapabilir; açıklamalar ders kitabının
   yerine geçmez. Model düşünürken işlemci yoğun çalıştığı için göz takibi saniyede ~20 kareden ~15
   kareye düşer (seçimler 1,5 saniye sürdüğü için kullanımda fark edilmez).

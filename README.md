@@ -12,8 +12,8 @@ Her şey bilgisayarda çalışır; internet, bulut servisi veya ücretli bir API
 
 | Mod | Ne yapar |
 |---|---|
-| Tarif Asistanı | Yemek yaparken eller doluyken tarifi adım adım gösterir; zamanlayıcıyı bakarak başlatır. |
-| Nota Çevirici | Enstrüman çalarken nota sayfasını (resim veya PDF) köşeye bakarak çevirir. |
+| Tarif Asistanı | Yemek yaparken eller doluyken tarifi adım adım gösterir; adımları sesli okur, zamanlayıcıyı bakarak başlatır. |
+| Nota Çevirici | Enstrüman çalarken nota sayfasını (resim veya PDF) köşeye bakarak çevirir ya da siz okudukça sayfayı yarım yarım kendisi yeniler. |
 | Okuma Asistanı | Okurken zorlandığınız paragrafı fark eder; yüklediğiniz metni veya PDF'i yerel bir dil modeliyle o anda açıklar. |
 
 **Proje klasörü:** [`bakisla/`](bakisla/) · **Kurulum ve kullanım:** [bakisla/README.md](bakisla/README.md) ·

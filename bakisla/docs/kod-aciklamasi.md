@@ -116,7 +116,7 @@ hiçbir kayıtta "hedef sabitken baş dönüyor" verisi yoktu.
    baş dönünce gözün ne kadar ters döndüğünü doğrudan gösteriyor. Baş terimleri sadece bu bölümde
    başın dönüşü ve eğimi en az 2° standart sapma gösterdiyse kullanılıyor.
 3. Baş bölümünde iris bilerek çok değiştiği için bu örneklere aykırı temizliği uygulanmıyor;
-   tek bir noktanın eğitimi ezmemesi için en fazla 60 örneğe seyreltiliyor.
+   tek bir noktanın eğitimi ezmemesi için en fazla 30 örneğe seyreltiliyor; kalibrasyon duruşundan ±15°'den fazla dönülen kareler atılıyor (Aralık ölçümleri).
 
 **Ölçüm (gerçek kayıtlar, 1 doğrulama turu):** Serbest baş teriminin kaldırılması, t0 doğrulama
 turunda hatayı 176 → 156 px'e indirdi. Baş bölümünün gerçek etkisi henüz ölçülmedi (eski
@@ -211,11 +211,74 @@ Kayıtlardan çıkan diğer sonuçlar:
   koşulların kötü olduğunu gösteriyor; böyle bir durumda sonuç ekranı "zayıf" der ve yeniden
   kalibrasyon önerir.
 
+### Aralık ölçümleri: kalibrasyon neden yetmiyordu?
+
+Kullanıcı 9 Aralık'ta yeni sürümle iki kalibrasyon yaptı ve kalibrasyonun daha iyi olması gerektiğini
+söyledi. Sorunun nerede olduğunu bulmak için 14 kalibrasyon kaydı ve tek doğrulama turu yeniden
+incelendi. Her olası nedene ayrı ayrı bakıldı:
+
+| Soru | Nasıl ölçüldü | Sonuç |
+|---|---|---|
+| Titreme mi? | Aynı noktaya bakarken kareden kareye tahminin oynaması | 25-65 px; yumuşatma bunu zaten alıyor, sorun değil |
+| Model biçimi mi? | Dikey denklemde 8 farklı terim seti, 3 farklı ceza (aynı test noktalarında) | En iyisiyle fark %5'ten az, sorun değil |
+| Nokta sayısı mı? | Aynı test noktaları 8 yerine 12 noktayla eğitilen modelle | Dikey hata 130 → 107 px; uygulama zaten 13 noktanın hepsiyle eğitiyor |
+| Göz noktaya oturmadan mı kayıt alınıyor? | Her noktanın ilk ve son üçte birindeki tahmin | 159 → 147 px; bekleme süresi yeterli |
+| Kamera çözünürlüğü mü? | 640x480 ve 1280x720, kullanıcı kamera önündeyken | 720p'de iris gürültüsü azalmadı, kare hızı 15'ten 10'a düştü; 640x480 kaldı |
+| **Oturuş değişince ne oluyor?** | Bir kalibrasyonun modeli, başka bir kalibrasyonun noktalarında | **Medyan hata 191 → 324 px** |
+| Baş hareketi bölümü işe yarıyor mu? | 9 Aralık kayıtlarında bölümdeki baş açıları | Birinde baş sağa-sola hiç dönmemiş (±0,5°), diğerinde ±34° dönmüş |
+
+Buradan çıkan üç sonuç:
+
+1. **Aynı oturuşta** model ~150 px hatayla çalışıyor; dikey hata yatayın yaklaşık 2 katı. Bunun
+   nedeni donanım: ekranın bütün yüksekliği iris özelliğinde ~0,035 birimlik bir değişim, yani
+   MediaPipe'ın gördüğü yüz görüntüsünde 1 pikselden az. Model değiştirerek bu sınır aşılamıyor.
+2. **Asıl büyük hata oturuş değişince** çıkıyor. Kayıtlarda kullanıcı kameradan 29 ile 42 cm arasında
+   farklı uzaklıklarda oturmuş (MediaPipe'ın uzaklık ölçümü, iki göz arası pikselle %2 içinde
+   tutarlı). Birkaç dakika arayla yapılan iki kalibrasyonu birleştirmek bile hatayı düşürmedi,
+   artırdı (173 → 276 px). Kullanıcının "kalibrasyon kötü" diye hissettiği şey çoğunlukla bu.
+3. Oturuş değiştikten sonra **tek noktalık düzeltme** (hızlı düzelt) hatayı 312 → 204 px'e
+   indiriyor. Ama kullanıcı bunu kendisi başlatmak zorundaydı.
+
+Yapılan değişiklikler:
+
+| Değişiklik | Neden | Ölçülen etki |
+|---|---|---|
+| **Dönünce düzelt** (6b): yüz 1,5 sn'den uzun kaybolup dönünce hızlı düzelt kendiliğinden açılır | En büyük hata oturuş değişince; tek nokta bunun büyük kısmını gideriyor | Kayıtlarda 312 → 204 px (medyan); simülasyonda 137 → 5 px |
+| Baş hareketi bölümüne **gösterge** (5. bölüm) | Kullanıcı başını ya hiç çevirmiyor ya da çok çeviriyordu | Göstergedeki iki uca ulaşılınca bölüm biter; ulaşılamazsa 10 sn sonra devam eder |
+| Baş bölümünde kalibrasyon duruşundan **±15°'den fazla** dönülen kareler atılır, bölüm en fazla 30 satırla eğitime girer (önce 60) | Aşırı açılarda yüz noktaları bozuluyor; tek bir noktanın 60 satırı 9 ızgara noktasını eziyordu | Baş dönünce hata 258 → 218 px (bölüm eğitimden çıkarılıp onda ölçüldü); kalibrasyon içi hata 154 → 155 px ve doğrulama turu 156 → 156 px, değişmedi |
+| Uzaklık (baş z konumu) model girdisinin 9. sütunu oldu | Işın modeli için ve sonraki analizlerde kullanılsın diye | Eski 8 sütunlu kayıtlarda uzaklık `ek_ornekler`'den okunur |
+
+**Denenip varsayılan yapılmayan: ışın modeli.** Uzaklık değişimi en büyük farklardan biri olduğu
+için yatay eksen fiziksel olarak da kuruldu: göz açısı kalibrasyondan öğrenilir, ekrandaki nokta
+"göz konumu + uzaklık × tan(göz açısı + c × baş dönüşü)" ile bulunur (ekranın cm boyutu Windows'tan
+okunur, `core/screen_geometry.py`). Gerçek kayıtlarda (uzaklık bilgisi olan 5 kalibrasyon) sonuç:
+
+| Ölçüm | Piksel modeli (şimdiki) | Işın modeli |
+|---|---|---|
+| Kalibrasyon içi hata (ortalama) | 152 px | 154 px |
+| Baş dönünce (±15°, medyan) | 218 px | 248 px |
+| Başka bir oturuşta (medyan) | 312 px | 301 px |
+| Başka bir oturuşta + hızlı düzelt (medyan) | 204 px | 177 px |
+| Doğrulama turu t0 (medyan) | 150 px | 170 px |
+
+Simülasyonda (sahte kullanıcının fiziği ışın modelinin varsaydığıyla aynı) 2 cm + 4°'lik duruş
+değişiminde hata 92 → 21 px'e iniyor. Gerçek kayıtlarda ise bazı ölçümlerde iyi, bazılarında
+kötü; olası neden, MediaPipe'ın baş açısı tahmininin gözler hareket edince de biraz kayması ve
+iris özelliğinin baş dönüşünü zaten kısmen içermesi. Net bir kazanç görülmediği için
+**varsayılan olarak kapalı** (`BAKISLA_GEOMETRIC_MODEL=0`); doğruluk testiyle (V) yeni veri
+toplandıkça yeniden değerlendirilebilir.
+
 ## 5. Kalibrasyon ekranı: `screens/calibration.py`
 
 Sıra: 9 eğitim noktası (3x3 ızgara), ortadaki noktada iki **baş hareketi** bölümü (önce sağa-sola
-çevirme, sonra yukarı-aşağı eğme; her biri 5 sn), en son ızgaranın arasına düşen 4 kontrol noktası.
-Toplam yaklaşık 40 saniye. Baş hareketi bölümünün nedeni 4. bölümde anlatıldı.
+çevirme, sonra yukarı-aşağı eğme), en son ızgaranın arasına düşen 4 kontrol noktası.
+Toplam yaklaşık 40-45 saniye. Baş hareketi bölümünün nedeni 4. bölümde anlatıldı.
+
+**Baş hareketi göstergesi:** Noktanın altında yatay (yukarı-aşağı bölümünde sağında dikey) bir çizgi
+vardır. Çizgideki koyu nokta başın o anki yönünü, iki uçtaki halkalar hedefi gösterir (sağa-sola
+±10°, yukarı-aşağı ±8°, ızgara sırasındaki duruşa göre). Ulaşılan halka dolar. Bölüm en az 5 sn
+sürer ve iki uca da ulaşılınca biter; ulaşılamazsa 10 sn sonra devam edilir (baş terimi o zaman
+kullanılmaz). Gösterge olmadan kayıtlarda bir kullanıcı başını hiç çevirmemiş, diğeri ±34° çevirmişti.
 Izgara ekran kenarına yakındır (yatayda %5, dikeyde %6 içeride). İlk sürümde %8-10 içerideydi;
 köşedeki butonlar (Menü, sayfa çevirme) kalibre edilen alanın dışında kaldığı için oralarda tahmin
 dışarı taşıyordu ve kullanıcı ekranın dışına bakmak zorunda kalıyordu.
@@ -225,7 +288,7 @@ Her nokta için üç aşama vardır:
 |---|---|---|
 | Hareket | 0.6 sn | Nokta bir önceki yerden yenisine kayar, göz onu takip eder |
 | Bekleme | 0.45 sn | Göz yeni noktaya oturur, bu sırada veri alınmaz |
-| Kayıt | 1.1 sn (baş bölümünde 5 sn) | Nokta küçülürken iris ve baş bilgisi kaydedilir |
+| Kayıt | 1.1 sn (baş bölümünde 5-10 sn) | Nokta küçülürken iris ve baş bilgisi kaydedilir |
 
 - Yüz kaybolursa süre durur, yüz geri gelince kaldığı yerden devam eder.
 - Göz kırpılan kareler zaten atıldığı için kullanıcı rahatça göz kırpabilir; ekranda bu yazıyor.
@@ -238,7 +301,7 @@ Her nokta için üç aşama vardır:
   (görüntü kaydedilmez, klasör `.gitignore`'da). `tools/kalibrasyon_analiz.py` bu kayıtlarla modelleri
   yeniden karşılaştırır; kalibrasyon kodu değiştiğinde kimsenin tekrar kalibrasyon yapmasına gerek kalmadan
   yeni kodun daha iyi olup olmadığı ölçülebilir. Her kalibrasyonun bir **kimliği** vardır
-  (bitiş tarihi ve saati, ör. `20261027_212812`). Kayıtta model girdisinin (`ornekler`, 8 sütun)
+  (bitiş tarihi ve saati, ör. `20261027_212812`). Kayıtta model girdisinin (`ornekler`, 9 sütun; 9 Aralık'tan önceki kayıtlarda 8)
   yanında analiz için ek ölçümler de tutulur (`ek_ornekler`: roll, uzaklık, parlaklık, FPS).
   Eski kayıtlarda kimlik ve ek ölçüm yoktur; analiz aracı bunları dosya adından kimlik çıkararak okur.
 
@@ -319,11 +382,35 @@ Yumuşatma iki adımdır:
 - **Üstel hareketli ortalama:** `yeni = eski + α·(ölçüm − eski)`.
   α küçükse imleç sakin ama biraz gecikmeli, büyükse hızlı ama titrek olur.
 
+### Göz kırpınca imleç neden sıçrıyordu? (`LidMonitor`)
+
+Göz kırpma sayacı yazılırken gerçek kameradan 45 saniyelik bir kayıt alındı (671 kare, yalnızca sayılar).
+Kapak 9 kez belirgin biçimde inmişti ama "göz kapalı" eşiği (açıklık < 0,10) bunların yalnızca 2'sini
+görüyordu. Neden: kamera saniyede ~15 kare okuyor, kırpma ise 0,1-0,2 saniye sürüyor; tam kapalı an çoğu
+zaman iki karenin arasına düşüyor ve kareye **yarı kapalı** göz giriyor.
+
+Bu kareler "açık göz" sayılıp modele gidiyordu. Oysa o anda irisin dikey ölçümü 0,03-0,05 kayıyor;
+bakışın ekranın tepesinden dibine inmesi ise yalnızca ~0,035. Yani her kırpma imleci aşağı itebiliyordu.
+
+**Çözüm:** Sabit eşik yerine kişinin kendi olağan açıklığı (son ~4 saniyenin medyanı) ölçü alınıyor.
+Açıklık bunun %62'sinin altına inerse kare kullanılmıyor, son bakış noktası korunuyor. Sınır neden 0,62?
+Kalibrasyon kayıtlarında ekranın en altına bakarken oran en düşük 0,66'ydı. Kapak 3 saniyeden uzun
+"inik ama açık" kalırsa (ışık değişti, kullanıcı gözünü kıstı) olağan açıklık yeniden öğrenilir.
+
+| Aynı kayıt, aynı kalibrasyon modeli | Önce | Sonra |
+|---|---|---|
+| Kırpma anında imlecin dikey sıçraması (ortalama) | 314 px | 142 px |
+| En büyük sıçrama | 592 px | 271 px |
+| Yakalanan kırpma | 2 / 9 | 9 / 9 |
+
+Kırpma olmayan anlarda aynı ölçü 145 px; yani kırpmanın eklediği hata kalmadı. (Tek kişi, tek kayıt.
+Sınır aynı kayda da bakılarak seçildiği için başka kişilerde sayılar farklı olabilir.)
+
 ## 6b. Başını çevirip geri dönünce: `core/drift.py`, `core/pose_monitor.py`
 
 Kullanıcı yemek yaparken ya da çalarken ekrandan başını çevirir. Geri döndüğünde baş tam olarak
 kalibrasyondaki yerde olmaz; 4. bölümdeki ölçümler duruş değişiminin hatanın en büyük kaynağı
-olduğunu gösterdi. Bunun için dört katman var:
+olduğunu gösterdi. Bunun için beş katman var:
 
 | Katman | Ne yapar | Nerede |
 |---|---|---|
@@ -331,6 +418,13 @@ olduğunu gösterdi. Bunun için dört katman var:
 | Duruş göstergesi | Baş kalibrasyondaki yerden 2 cm kaydıysa, 8° döndüyse ya da %12 yaklaştı/uzaklaştıysa yön gösterir ("Biraz sağa kayın") | `PoseMonitor`, `draw_pose_banner` |
 | Hızlı düzelt | Ortadaki noktaya 1 sn bakılır; ham tahminlerin medyanı ile noktanın farkı ofset olur | `DriftCorrector.anchor`, `screens/quick_fix.py` |
 | Kendini düzelt | Her bakarak seçimde, kullanıcı butonun ortasına bakıyordu varsayımıyla ofset %25 güncellenir | `DriftCorrector.learn`, `App._on_gaze_selection` |
+| Dönünce düzelt | Yüz en az 1,5 sn kaybolup geri geldiyse, yüz 0,8 sn kesintisiz görününce hızlı düzelt kendiliğinden açılır ("Tekrar hoş geldiniz"); bitince kaldığı ekrana döner | `GazeTracker.consume_return`, `App._check_return` |
+
+**Dönünce düzelt neden var?** 4. bölümdeki Aralık ölçümlerinde en büyük hatanın oturuş değişince
+çıktığı ve tek noktalık düzeltmenin bunu 312 → 204 px'e indirdiği görüldü. Kullanıcının `R`'ye
+basmayı hatırlaması gerekmesin diye uygulama bunu kendisi yapıyor. Kurallar: menüde, modlarda ve
+Ayarlar'da açılır (kalibrasyon ve doğruluk testinde açılmaz); iki otomatik düzeltme arasında en az
+20 sn olmalı; 1,5 sn'den kısa göz kaçırmalarda açılmaz; Ayarlar'dan kapatılabilir.
 
 **Neden 2 cm?** Baş 1 cm kayınca, göz aynı noktaya bakmak için döner ve model bunu ekranda yaklaşık
 1 cm'lik (≈50 piksel) bir kayma olarak görür. 2 cm ≈ 100 px, yani butonun yarısından fazlası.
@@ -358,6 +452,8 @@ sonra başını çevirip 3 sn sonra farklı bir duruşla döndü. 9 test noktas�
 | Küçük kayma (1,2 cm, uyarı sınırının altında), düzeltme yok | 66 px |
 | Aynı durumda 6 bakarak seçimden sonra (kullanıcı hiçbir şey yapmadan) | 11-17 px (iki deneme) |
 | Göstergeyi izleyip eski duruşa dönünce | 3-7 px |
+| Aynı farklı duruşla dönüş, **dönünce düzelt** açık (dönüşten 0,8 sn sonra kendiliğinden açıldı) | 5 px |
+| 1 sn'lik kısa göz kaçırma | Otomatik düzeltme açılmadı (beklenen) |
 
 Seçimlerden öğrenme yalnızca küçük kaymaları düzeltir: 136 px'lik kaymada bakış noktası ayar
 kartlarının dışına düştüğü için seçim hiç yapılamadı. Büyük kayma için duruş göstergesi ve hızlı
@@ -383,6 +479,47 @@ bakış biraz taşsa bile seçilebilir. Bu, tüm ekranlarda `Screen.add_buttons`
 `GazeButton` bu zamanlayıcıyı kullanan görsel buton. İlerleme hem butonun altında bir
 çubukla hem de imlecin etrafında dolan halkayla gösterilir.
 
+## 7b. Göz kapatma hareketleri ve duraklatma: `core/eye_gestures.py`
+
+Bakışla kontrolün bilinen sorunu "Midas dokunuşu": göz hem bakmak hem seçmek için kullanıldığından
+kullanıcı sadece düşünürken de bir butonu seçebilir. Göz kırparak tıklayan benzer projelerden ve
+OptiKey'in uyku tuşundan yola çıkılarak iki hareket eklendi:
+
+| Gözlerin kapalı kaldığı süre | Anlamı |
+|---|---|
+| 0,5 sn'den az | Doğal kırpma; yalnızca sayılır |
+| 0,6 - 1,5 sn | Bakılan butonu seç (gözler açılınca). Varsayılan kapalı |
+| 2 sn | Duraklat / sürdür (kapalıyken ses çalar, kullanıcı gözünü ne zaman açacağını bilir) |
+
+**Yanlış algılamaya karşı:**
+- İki göz de kapalı olmalı ve karelerin en az %60'ında tam kapalı olmalı (gözünü kısmak sayılmaz).
+- Baş, kalibrasyondaki eğimden 10°'den fazla farklıysa hareket sayılmaz: tezgâha bakan göz kameraya
+  kapalı görünür. Nota Çevirici, kalibrasyon ve doğruluk testinde hareketler tamamen kapalıdır
+  (`Screen.allow_eye_gestures`).
+
+**Hangi buton seçilir?** Göz kapanırken iris ölçümü kaydığı için kapanma anındaki nokta kullanılamaz.
+Yumuşatılmış nokta da gecikmelidir; ilk denemede butona hızlıca bakıp gözünü kapatan kullanıcının seçimi
+kaçıyordu. Şimdi kapanmadan 0,6-0,2 saniye önceki ham tahminlerin medyanı alınıyor.
+
+**Duraklatma nasıl çalışıyor?** `App._update_screen` duraklatılmışken aktif ekrana bakış yerine `None`
+gönderir. Ekranlar bunu zaten "yüz yok" durumu için biliyor; hiçbir ekranın kodu değişmedi.
+
+## 7c. Göz molası: `core/eye_health.py`, `screens/eye_break.py`
+
+Alışılmış mola hatırlatıcıları saate bakar ve bir geri sayım gösterir; kullanıcı da geri sayıma, yani
+yine ekrana bakar. Kamera zaten açık olduğu için burada:
+
+- 20 dakikalık süre yalnızca ekrana bakılırken ilerler (`GazeTracker.looking`: yüz görünüyor, gözler
+  açık, baş ekrana 22°'den az dönük).
+- Mola ekranında 20 saniye yalnızca ekrana **bakılmıyorken** ilerler. Bitince ses çalar.
+- Kullanıcı kendiliğinden 20 saniye uzaklaştıysa mola yapılmış sayılır.
+- Nota çalarken, kalibrasyonda ve doğruluk testinde hatırlatma çıkmaz.
+
+**Göz kırpma sıklığı neden bir sınırla karşılaştırılmıyor?** Ekranda daha az kırpıldığı sıkça söylenir ama
+araştırmalar çelişkili: aynı metni ekranda ve kâğıtta okutan bir çalışmada fark bulunmadı (14,9 ve 13,6
+kırpma/dk; Chu, Rosenfield, Portello 2014), başka çalışmalar azalma buldu. Bu yüzden "az kırpıyorsunuz"
+denmiyor, yalnızca kişinin kendi oturumundaki değişim gösteriliyor.
+
 ## 8. Ekranlar: `screens/`
 
 Her ekran `Screen` sınıfından türetilir ve aynı dört metodu yazar:
@@ -394,12 +531,14 @@ bilmeden bu metotları çağırır. Yeni bir ekran eklemek mevcut kodu değişti
   burada yazdık; her mod bunu tekrar yazmak zorunda kalmıyor.
 - `IntroScreen`: kamera önizlemesi ve talimatlar. Yüz 3 saniye görünürse kalibrasyon başlar,
   böylece kullanıcının klavyeye dokunması gerekmez.
-- `MenuScreen`: üç büyük mod kutusu (ikon ve mod rengiyle) ve altta üç araç butonu (Ayarlar,
-  Hızlı düzelt, Yeniden kalibre et). Kutuların büyük olmasının sebebi webcam'in hassasiyetinin düşük olması.
-- `SettingsScreen`: 8 tercih kartı. Küçük "+/-" butonlarını gözle tutturmak zor olduğu için her tercih
+- `MenuScreen`: üç büyük mod kutusu (ikon ve mod rengiyle) ve altta dört araç butonu (Ayarlar,
+  Göz molası, Hızlı düzelt, Yeniden kalibre et). Kutuların büyük olmasının sebebi webcam'in hassasiyetinin düşük olması.
+- `SettingsScreen`: iki sayfada 14 tercih kartı (Bakış; Modlar ve görünüm). Küçük "+/-" butonlarını gözle tutturmak zor olduğu için her tercih
   büyük bir kart; karta bakınca değer bir sonrakine geçer. Tercihler `core/preferences.py` ile
   `kullanici_ayarlari.json` dosyasına yazılır.
 - `QuickFixScreen`: tek noktayla kayma düzeltme (6b).
+- `EyeBreakScreen`: göz molası (7c).
+- `on_exit`: ekrandan çıkılırken çağrılır; Tarif Asistanı sesi susturur, Okuma Asistanı kalınan yeri kaydeder.
 
 ### Arayüzün canlılığı (`ui/theme.py`, `ui/icons.py`, `ui/widgets.py`)
 
@@ -417,7 +556,7 @@ bilmeden bu metotları çağırır. Yeni bir ekran eklemek mevcut kodu değişti
 ## 9. Ana döngü: `app.py`
 
 Saniyede 60 kez:
-1. Klavye olaylarını işle (`C`, `M`, `Q`, `R`, `+`, `-`, `T`, `V`) ve pencereye bırakılan dosyayı aç.
+1. Klavye olaylarını işle (`C`, `M`, `Q`, `R`, `P`, `B`, `+`, `-`, `T`, `V`) ve pencereye bırakılan dosyayı aç.
 2. Bakış noktasını güncelle (fare modundaysa fare konumunu kullan).
 3. Aktif ekranın `update` metodunu çağır. Yüz yoksa ekrana bakış noktası yerine `None`
    gönderilir, böylece hiçbir buton dolmaz.
@@ -439,7 +578,8 @@ yerine kullanılır. Seçim mantığı tamamen aynıdır, sadece nokta kaynağı
 
 ## 11. Mod 1: Tarif Asistanı
 
-İlgili dosyalar: `screens/recipe.py`, `core/recipes.py`, `core/countdown.py`, `ui/sound.py`, `data/tarifler.json`
+İlgili dosyalar: `screens/recipe.py`, `core/recipes.py`, `core/countdown.py`, `core/portions.py`,
+`core/speech.py`, `ui/sound.py`, `data/tarifler.json`
 
 ### Tarif verisi (`core/recipes.py`)
 
@@ -466,12 +606,30 @@ Yerleşim, yanlış seçimi önleyecek şekilde tasarlandı:
 - `CountdownTimer` üç durumda olabilir: `IDLE` (boş), `RUNNING` (sayıyor), `FINISHED` (süre doldu).
 - Kalan süre kare sayısıyla değil saatle hesaplanır: `bitiş_zamanı - şimdi`.
   Program bir an yavaşlasa bile zamanlayıcı geri kalmaz.
-- Zamanlayıcıyı hangi adımın başlattığı saklanır, böylece başka adımdayken
-  "Adım 3 için zamanlayıcı çalışıyor" bilgisi gösterilir.
+- Zamanlayıcıyı hangi tarifin hangi adımının başlattığı saklanır (`owner`).
+- `TimerBoard` aynı anda en fazla 3 zamanlayıcı tutar. Sağ üstteki buton sırayla şunu gösterir: süresi
+  dolan, açık adımınki, (adımın kendi süresi yoksa) önce bitecek olan. Diğerleri altında satır satır görünür.
 
 **Kullanıcı başka ekrandayken de çalışması için:** `Screen` sınıfına `tick_background()` metodu
 eklendi. `App` her karede bu metodu açık olsun olmasın bütün ekranlar için çağırır.
 Tarif ekranı bunu kullanarak menüdeyken bile süreyi kontrol eder ve sesi çalar.
+
+### Porsiyon hesabı (`core/portions.py`)
+
+Tarifler düz yazıdır ("2 yemek kaşığı tereyağı"). Satırın başındaki miktar düzenli ifadeyle (regex)
+bulunur, sayıya çevrilir, çarpılır ve mutfakta okunacak biçimde yazılır:
+
+- Tanınan yazımlar: `2`, `2,5`, `1/2`, `1 1/2`, `1½`, `2-3` (aralık), `Yarım`.
+- Sonuç kesirse ½ ¼ ¾ ⅓ ⅔ ile yazılır; tam oturmuyorsa bir ondalıkla.
+- Miktarı olmayan satır ("Tuz, karabiber") değişmez.
+- Adım metinlerindeki sayılara dokunulmaz: "5 dakika pişirin" 10 dakikaya çıkmamalı.
+
+### Sesli okuma (`core/speech.py`)
+
+Windows'un kendi Türkçe sesi (Microsoft Tolga) kullanılır; ek paket ve internet gerekmez. Python'un
+standart kütüphanesinden bu sese doğrudan erişilemediği için arka planda bir PowerShell işlemi bir kez
+açılır ve cümleler ona satır satır gönderilir. Metin Base64 ile kodlanır: Türkçe karakterler bozulmaz ve
+tarif dosyasının içindeki hiçbir yazı komut olarak çalışamaz. Yeni cümle, okunmakta olanı keser.
 
 ### Uyarı sesi (`ui/sound.py`)
 
@@ -491,7 +649,7 @@ Bilgisayarda ses aygıtı yoksa program hata vermez, sessiz devam eder.
 
 ## 12. Mod 2: Nota Sayfası Çevirici
 
-İlgili dosyalar: `screens/sheet_music.py`, `core/sheet_pages.py`, `tools/ornek_nota_uret.py`
+İlgili dosyalar: `screens/sheet_music.py`, `core/sheet_pages.py`, `core/half_page.py`, `tools/ornek_nota_uret.py`
 
 ### Sayfaları okumak (`core/sheet_pages.py`)
 
@@ -526,6 +684,22 @@ Yeni bir kaynak türü (ör. MusicXML) eklemek için aynı metotları yazan yeni
 - **Pedal desteği:** Sayfa çevirme pedalları bilgisayara ok veya PageDown tuşu gönderir;
   `handle_event` bu tuşları da kabul eder.
 
+### Akan sayfa (`core/half_page.py`)
+
+Köşeye bakarak çevirmek, müzisyenin gözünü 2 saniye notadan ayırmasını gerektirir. Akan sayfa açıkken
+sayfanın her zaman **bakılmayan** yarısı yenilenir. Fikir, piyanistlerle denenen bir çalışmadan
+(Tabone, Bonnici, Cristina 2020, "Automated Page Turner for Musicians") ve forScore'un yarım sayfa
+çevirmesinden geliyor. Webcam'e uygun: yarım sayfa ~500 px, bakış hatası ~150 px.
+
+`HalfPageFlow` iki sayı tutar: üst yarıda ve alt yarıda hangi sayfa var.
+1. Üst yarı en az 1 sn okunduktan sonra alt yarı 1,5 sn okunursa üst yarı sonraki sayfaya geçer.
+2. Kullanıcı üst yarıya dönüp 1 sn okuyunca alt yarı da geçer.
+
+- Sayfanın %42'si ile %60'ı arası "kararsız bölge"dir; oradaki bakış hiçbir şeyi değiştirmez.
+- Bakış sayfanın dışındaysa sayaçlar durur. Kısa bakışlar toplanmaz.
+- **Bölme çizgisi** (`quiet_row`): sayfa tam ortadan bölünse çizgi bir dizeğin üstüne gelebilirdi. Her piksel
+  satırındaki mürekkep miktarı hesaplanır ve ortaya yakın, iki sayfada da en boş olan satır seçilir.
+
 ### Örnek notalar (`tools/ornek_nota_uret.py`)
 
 Hazır bir eserin taranmış sayfasını koymak telif sorunu doğurabileceği için örnek sayfalar
@@ -556,6 +730,12 @@ Ekran her karede `tracker.update(paragraf_numarası, dt)` çağırır (bakış h
 3. **Geri dönüş:** Yeni paragraf, en son okunan paragraftan daha yukarıdaysa (numarası küçükse)
    o paragrafın `returns` değeri bir artar. Bakış arada boşluğa veya butona gitse bile
    "en son okunan paragraf" hatırlanır.
+
+**Kaldığın yer:** Kullanıcı 1,5 saniyeden uzun uzaklaşıp dönünce `last_read` paragrafı 5 saniye
+"Burada kalmıştınız" diye işaretlenir (süre yalnızca ekrana bakılırken ilerler, hızlı düzelt ekranı araya
+girse de işaret kaybolmaz). Fikrin kaynağı "Gazemarks" (Kern, Marshall, Schmidt 2010): son bakılan yeri
+göstermek, dikkat dağıldıktan sonra işe dönmeyi hızlandırıyor. `core/bookmarks.py` aynı bilgiyi dosyada
+tutar; metin daha sonra açılınca o paragrafın sayfasından başlanır. Okuma bitirilince yer imi silinir.
 
 **Zorlanma kuralı** (`ParagraphStats.needs_help`):
 
@@ -673,3 +853,18 @@ Her paragraf için:
 
 Çubukların ölçeği en uzun süreye göre ayarlanır, böylece paragraflar birbiriyle karşılaştırılabilir.
 Uzun belgelerde ekran yetmeyeceği için en çok zaman harcanan 10 paragraf (zorlanılanlar önce) gösterilir.
+
+---
+
+## 14. Testler: `tests/`
+
+`core/` klasörü Pygame kullanmadığı için kamera ve ekran olmadan test edilebilir. Python'un kendi
+`unittest` modülü kullanılır, ek paket gerekmez:
+
+```
+python -m unittest discover -s tests -t .
+```
+
+- Zamana bağlı sınıflar (zamanlayıcı, göz hareketleri) saati parametre olarak alır; testler beklemeden çalışır.
+- `test_gaze_tracker.py` sahte kamera ve sahte modelle bütün akışı dener: göz kapanmadan önceki noktanın
+  seçilmesi, dinlenen gözün buton seçmemesi, aşağı bakmanın duraklatma sayılmaması.
