@@ -4,7 +4,7 @@
 Ekranlar renkleri her çizimde `theme.ACCENT` gibi okuduğu için `apply_theme` ile palet
 değişince bütün ekranlar bir sonraki karede yeni renklerle çizilir.
 
-Her modun kendi vurgu rengi var (tarif: kiremit, nota: mavi, okuma: yeşil). Menüde kutular,
+Her modun kendi vurgu rengi var (tarif: kiremit, nota: mavi, okuma: yeşil, konuşma: gül kurusu). Menüde kutular,
 modların içinde de başlık çizgisi bu renkle çizilir; böylece kullanıcı hangi modda olduğunu
 renginden de tanır.
 """
@@ -28,8 +28,10 @@ PALETTES = {
     },
 }
 MODE_COLORS = {
-    "açık": {"recipe": (196, 98, 60), "sheet": (64, 98, 168), "reading": (47, 111, 98), "tools": (120, 104, 160)},
-    "koyu": {"recipe": (236, 146, 108), "sheet": (130, 164, 232), "reading": (110, 196, 170), "tools": (178, 160, 226)},
+    "açık": {"recipe": (196, 98, 60), "sheet": (64, 98, 168), "reading": (47, 111, 98),
+             "speech": (166, 62, 108), "tools": (120, 104, 160)},
+    "koyu": {"recipe": (236, 146, 108), "sheet": (130, 164, 232), "reading": (110, 196, 170),
+             "speech": (232, 140, 178), "tools": (178, 160, 226)},
 }
 
 # Başlangıç değerleri (açık tema); apply_theme bunları günceller.

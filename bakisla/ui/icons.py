@@ -98,7 +98,17 @@ def _eye(s: pygame.Surface, cx: float, cy: float, r: float, color: Color, t: flo
         pygame.draw.circle(s, color, (int(cx), int(cy)), int(r * 0.28))
 
 
-ICONS: Dict[str, Callable] = {"pot": _pot, "note": _note, "book": _book, "gear": _gear,
+def _speech(s: pygame.Surface, cx: float, cy: float, r: float, color: Color, t: float, w: int) -> None:
+    """Konuşma balonu: içindeki üç nokta sırayla yükselir."""
+    left, right, top, bottom = cx - r * 0.95, cx + r * 0.95, cy - r * 0.75, cy + r * 0.4
+    pygame.draw.rect(s, color, pygame.Rect(left, top, right - left, bottom - top), width=w, border_radius=int(r * 0.3))
+    pygame.draw.lines(s, color, False, [(cx - r * 0.45, bottom), (cx - r * 0.5, cy + r * 0.85), (cx, bottom)], w)
+    for i in range(3):
+        lift = max(0.0, math.sin(t * 2.5 - i * 0.8)) * r * 0.12
+        pygame.draw.circle(s, color, (int(cx + (i - 1) * r * 0.45), int((top + bottom) / 2 - lift)), max(2, int(r * 0.1)))
+
+
+ICONS: Dict[str, Callable] = {"pot": _pot, "note": _note, "book": _book, "speech": _speech, "gear": _gear,
                                "target": _target, "crosshair": _crosshair, "eye": _eye}
 
 

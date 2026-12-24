@@ -531,7 +531,7 @@ bilmeden bu metotları çağırır. Yeni bir ekran eklemek mevcut kodu değişti
   burada yazdık; her mod bunu tekrar yazmak zorunda kalmıyor.
 - `IntroScreen`: kamera önizlemesi ve talimatlar. Yüz 3 saniye görünürse kalibrasyon başlar,
   böylece kullanıcının klavyeye dokunması gerekmez.
-- `MenuScreen`: üç büyük mod kutusu (ikon ve mod rengiyle) ve altta dört araç butonu (Ayarlar,
+- `MenuScreen`: dört büyük mod kutusu (ikon ve mod rengiyle) ve altta dört araç butonu (Ayarlar,
   Göz molası, Hızlı düzelt, Yeniden kalibre et). Kutuların büyük olmasının sebebi webcam'in hassasiyetinin düşük olması.
 - `SettingsScreen`: iki sayfada 14 tercih kartı (Bakış; Modlar ve görünüm). Küçük "+/-" butonlarını gözle tutturmak zor olduğu için her tercih
   büyük bir kart; karta bakınca değer bir sonrakine geçer. Tercihler `core/preferences.py` ile
@@ -539,13 +539,14 @@ bilmeden bu metotları çağırır. Yeni bir ekran eklemek mevcut kodu değişti
 - `QuickFixScreen`: tek noktayla kayma düzeltme (6b).
 - `EyeBreakScreen`: göz molası (7c).
 - `on_exit`: ekrandan çıkılırken çağrılır; Tarif Asistanı sesi susturur, Okuma Asistanı kalınan yeri kaydeder.
+  Konuşma Panosu bunu bilerek kullanmaz: menüye dönülse de başlanmış cümle yarıda kesilmez.
 
 ### Arayüzün canlılığı (`ui/theme.py`, `ui/icons.py`, `ui/widgets.py`)
 
 | Özellik | Nasıl |
 |---|---|
 | Açık / koyu tema | `theme.apply_theme`: iki palet; ekranlar renkleri her çizimde `theme.X` olarak okuduğu için palet değişince her şey bir sonraki karede yeni renkle çizilir |
-| Mod renkleri | Tarif kiremit, nota mavi, okuma yeşil, araçlar mor; kutu çerçeveleri, ikonlar ve başlık çizgisi bu renkte |
+| Mod renkleri | Tarif kiremit, nota mavi, okuma yeşil, konuşma gül kurusu, araçlar mor; kutu çerçeveleri, ikonlar ve başlık çizgisi bu renkte |
 | İkonlar | Resim dosyası ya da emoji yerine pygame çizimi (tencereden buhar yükselir, dişli yavaşça döner) |
 | Buton geri bildirimi | `hover_level` 0'dan 1'e ~0,17 sn'de kayar: renk karışır, buton hafifçe yükselir, gölgesi belirginleşir |
 | Ekran geçişi | Yeni ekran 0,25 sn'de zemin renginden belirir |
@@ -630,6 +631,9 @@ Windows'un kendi Türkçe sesi (Microsoft Tolga) kullanılır; ek paket ve inter
 standart kütüphanesinden bu sese doğrudan erişilemediği için arka planda bir PowerShell işlemi bir kez
 açılır ve cümleler ona satır satır gönderilir. Metin Base64 ile kodlanır: Türkçe karakterler bozulmaz ve
 tarif dosyasının içindeki hiçbir yazı komut olarak çalışamaz. Yeni cümle, okunmakta olanı keser.
+
+Ayarlar'daki "Sesli okuma" yalnızca Tarif Asistanı'nı susturur (`RecipeScreen._say`); Konuşma Panosu'nun
+işi konuşmak olduğu için onu yalnızca genel "Ses" ayarı kapatır.
 
 ### Uyarı sesi (`ui/sound.py`)
 
@@ -856,7 +860,35 @@ Uzun belgelerde ekran yetmeyeceği için en çok zaman harcanan 10 paragraf (zor
 
 ---
 
-## 14. Testler: `tests/`
+## 14. Mod 4: Konuşma Panosu
+
+İlgili dosyalar: `screens/speech_board.py`, `core/phrases.py`, `core/speech.py`, `data/cumleler.json`
+
+Fikir Google'ın Look to Speak uygulamasından geliyor. Orada telefon yalnızca bakışın yönünü (sol, sağ, yukarı)
+bildiği için cümleye listeyi birkaç kez ikiye bölerek ulaşılır. Bakışla ekrandaki noktayı tahmin ettiği için
+iki bakış yeter: konu, sonra cümle.
+
+### Yerleşim kararları
+
+| Karar | Neden |
+|---|---|
+| Sayfada en fazla 6 kutu | 1920x1080'de kutu ~560x290 piksel; ortalama bakış hatası ~150 piksel |
+| "Evet" ve "Hayır" iki alt köşede | Karışması en kötü iki cevap birbirinden en uzak yerde; bakış kenara sabitlendiği için köşeler kolay hedef |
+| Bütün sayfalarda aynı yerdeler | Kullanıcı aramadan, ezbere bakabilir |
+| Söylenen cümle üstte kalır | Karşıdaki duymadıysa ya da ses kapalıysa okuyabilir |
+| Yeni sayfanın kutuları kilitli başlar | Konu kutusunun yerinde açılan cümle, bakış oradayken kendiliğinden söylenmesin |
+| "Dikkat çek" önce zil, 1 saniye sonra seslenme | Zil ile ses üst üste binmesin; beklenirken program durmasın diye `tick_background` ile yapılır |
+
+### Cümle dosyası (`core/phrases.py`)
+
+- `cumlelerim.json` varsa `cumleler.json` yerine o okunur. Kişisel cümleler sağlık bilgisi ya da isim
+  içerebileceği için `.gitignore` içindedir.
+- Kişisel dosya bozuksa pano boş açılmaz: hazır cümleler yüklenir, hatanın nedeni ekranda gösterilir.
+- Ekran, JSON'la uğraşmaz; yalnızca `Topic` ve `Phrase` sınıflarını kullanır.
+
+---
+
+## 15. Testler: `tests/`
 
 `core/` klasörü Pygame kullanmadığı için kamera ve ekran olmadan test edilebilir. Python'un kendi
 `unittest` modülü kullanılır, ek paket gerekmez:

@@ -29,6 +29,7 @@ from screens.reading import ReadingScreen
 from screens.recipe import RecipeScreen
 from screens.settings import SettingsScreen
 from screens.sheet_music import SheetMusicScreen
+from screens.speech_board import SpeechBoardScreen
 from screens.validation import ValidationScreen
 from ui import theme
 from ui.sound import Beeper
@@ -40,7 +41,7 @@ DWELL_STEP = 0.25
 TOAST_SECONDS = 2.0
 FADE_SECONDS = 0.25          # ekran değişince yeni ekran bu sürede belirir
 LEARN_MAX_AREA = 0.06        # ekranın %6'sından büyük butonlardan kayma öğrenilmez
-AUTO_FIX_SCREENS = ("menu", "recipe", "sheet", "reading", "settings")  # dönünce düzeltilen ekranlar
+AUTO_FIX_SCREENS = ("menu", "recipe", "sheet", "reading", "speech", "settings")  # dönünce düzeltilen ekranlar
 RESUME_SECONDS = 1.5         # duraklatmadan çıkmak için "Devam et"e bakma süresi
 AUTO_FIX_COOLDOWN = 20.0     # iki otomatik düzeltme arasında en az bu kadar saniye
 PREFERENCES_FILE = BASE_DIR / "kullanici_ayarlari.json"
@@ -118,6 +119,7 @@ class App:
             "recipe": RecipeScreen(self),
             "sheet": SheetMusicScreen(self),
             "reading": ReadingScreen(self),
+            "speech": SpeechBoardScreen(self),
             "validation": ValidationScreen(self),
             "settings": SettingsScreen(self),
             "quick_fix": QuickFixScreen(self),
@@ -136,7 +138,7 @@ class App:
         self.settings.dwell_seconds = prefs.dwell_seconds
         self.gaze_tracker.smoother.alpha = TRACKING_ALPHA.get(prefs.tracking, self.settings.smoothing)
         self.sound.enabled = prefs.sound
-        self.speaker.enabled = prefs.sound and prefs.speech
+        self.speaker.enabled = prefs.sound  # "Sesli okuma" yalnızca Tarif Asistanı içindir
         if not self.speaker.enabled:
             self.speaker.stop()
         if save:

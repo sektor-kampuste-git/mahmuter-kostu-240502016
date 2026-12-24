@@ -95,7 +95,7 @@ class RecipeScreen(ModeScreen):
     def on_enter(self, **kwargs) -> None:
         """Mod açıldığında tarif seçimine döner (hızlı düzeltten dönülüyorsa kaldığı yerde kalır)."""
         super().on_enter(**kwargs)
-        if self.app.speaker.enabled:
+        if self.app.prefs.speech:
             self.app.speaker.prepare()  # ilk adımda bekletmesin
         if kwargs.get("keep") and self.state == self.STEPS:
             return
@@ -201,10 +201,15 @@ class RecipeScreen(ModeScreen):
             return timer.label
         return f"{recipe_name}, {timer.label.lower()}"
 
+    def _say(self, text: str) -> None:
+        """Metni sesli okur (Ayarlar > Sesli okuma kapalıysa sessiz kalır)."""
+        if self.app.prefs.speech:
+            self.app.speaker.say(text)
+
     def _speak_page(self) -> None:
-        """Açılan adımı sesli okur (tercih kapalıysa Speaker sessiz kalır)."""
+        """Açılan adımı sesli okur; malzeme sayfasında okunan cümleyi susturur."""
         if self.page > 0:
-            self.app.speaker.say(f"{self.page}. adım. {self.recipe.steps[self.page - 1].text}")
+            self._say(f"{self.page}. adım. {self.recipe.steps[self.page - 1].text}")
         else:
             self.app.speaker.stop()
 
@@ -270,7 +275,7 @@ class RecipeScreen(ModeScreen):
             self._next_beep = now + 0.1
             recipe_name, step = timer.owner
             self.app.show_toast(f"{recipe_name}: {timer.label} için süre doldu.", 4.0)
-            self.app.speaker.say(f"{recipe_name}. {step}. adımın süresi doldu.")
+            self._say(f"{recipe_name}. {step}. adımın süresi doldu.")
 
         if self.timers.finished() is not None and now < self._alarm_until and now >= self._next_beep:
             self.app.sound.play()

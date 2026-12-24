@@ -13,6 +13,7 @@ Kullanım senaryoları:
 | Tarif Asistanı | Yemek yaparken elleri hamurlu/ıslak olanlar | Hazır |
 | Nota Çevirici | Enstrüman çalarken sayfa çeviremeyen müzisyenler | Hazır |
 | Okuma Asistanı | Ders metninde zorlandığı yeri fark ettirmek isteyen öğrenciler | Hazır |
+| Konuşma Panosu | Konuşamayan ya da o an sesini kullanamayan kişiler | Hazır |
 
 ## Geliştirme aşamaları
 
@@ -22,6 +23,7 @@ Kullanım senaryoları:
 - [x] **Aşama 4:** Okuma Asistanı
 - [x] **Aşama 5:** Benzer projelerden öğrenilenler: akan sayfa, kaldığın yer, göz kapatma hareketleri,
   göz molası, sesli tarif, porsiyon hesabı ([ayrıntı](#benzer-projelerden-öğrenilenler))
+- [x] **Aşama 6:** Konuşma Panosu
 
 ## Klasör yapısı
 
@@ -46,6 +48,7 @@ bakisla/
 │   ├── eye_gestures.py   Yarı kapalı göz karelerini ayıklama, göz kapatma hareketleri
 │   ├── eye_health.py     Ekrana bakma süresi, göz kırpma sıklığı, mola zamanı
 │   ├── speech.py         Türkçe Windows sesiyle sesli okuma
+│   ├── phrases.py        Konuşma Panosu'nun konu ve cümlelerini okuma
 │   ├── recipes.py        Tarif dosyasını okuma ve doğrulama
 │   ├── countdown.py      Mutfak zamanlayıcıları (aynı anda en fazla 3)
 │   ├── portions.py       Malzeme miktarlarını porsiyona göre çarpma
@@ -70,6 +73,7 @@ bakisla/
 │   ├── recipe.py         Mod 1: Tarif Asistanı
 │   ├── sheet_music.py    Mod 2: Nota Sayfası Çevirici
 │   ├── reading.py        Mod 3: Okuma Asistanı ve özet ekranı
+│   ├── speech_board.py   Mod 4: Konuşma Panosu
 │   ├── validation.py     Doğruluk testi ekranı (V)
 │   ├── settings.py       Ayarlar ekranı (bakarak değiştirilen tercihler)
 │   ├── eye_break.py      Göz molası: ekrana bakılmadığı sürece ilerleyen 20 saniye (B)
@@ -77,6 +81,7 @@ bakisla/
 ├── data/
 │   ├── tarifler.json     Örnek tarifler (Mercimek Çorbası, Menemen)
 │   ├── dersler.json      Örnek ders metni (Fotosentez, 5 paragraf)
+│   ├── cumleler.json     Konuşma Panosu'nun hazır cümleleri (6 konu, 36 cümle)
 │   ├── belgeler/         Okuma Asistanı'na yüklenen belgeler (örnek: Dolaşım Sistemi)
 │   └── notalar/          Örnek nota sayfaları (3 sayfa PNG)
 ├── tools/
@@ -342,6 +347,45 @@ model çalışmadığında gösterilecek yedek açıklamadır:
 }
 ```
 
+## Mod 4: Konuşma Panosu
+
+Konuşamayan ya da o an sesini kullanamayan biri, baktığı cümleyi bilgisayara söyletir.
+
+![Konuşma Panosu: İhtiyaçlar konusu](docs/ekran_konusma_panosu.png)
+
+1. Menüden **Konuşma Panosu** kutusuna, sonra bir konuya bakın (İhtiyaçlar, Sağlık, Konuşma, Duygular, Sohbet, Ev).
+2. Bir cümleye bakın: Türkçe sesle söylenir ve üstte büyük yazıyla kalır; karşınızdaki duymadıysa okuyabilir.
+3. **Evet** ve **Hayır** her sayfada açıktır. Karışmasınlar diye ekranın birbirinden en uzak iki köşesindedirler.
+4. **Dikkat çek** (sağ üst, 2 saniye) önce zil çalar, sonra "Bakar mısınız?" der.
+5. **Tekrar söyle** son cümleyi yineler, **Konular** listeye döndürür.
+
+Dinlenmek için gözlerinizi 2 saniye kapatın ya da `P` tuşuna basın; pano duraklar.
+Türkçe Windows sesi yoksa ya da Ayarlar > Ses kapalıysa cümleler yalnızca yazıyla gösterilir.
+
+> Konuşma Panosu bir ders projesidir, tıbbi cihaz değildir. Acil durumda tek iletişim yolu olarak kullanılmamalıdır.
+
+### Kendi cümlelerinizi eklemek
+
+`data/cumleler.json` dosyasını aynı klasöre `cumlelerim.json` adıyla kopyalayıp değiştirin. Bu dosya
+varsa hazır cümlelerin yerine o kullanılır ve repoya gitmez; isim, hastalık gibi kişisel bilgiler sizde kalır.
+
+```json
+{
+  "konular": [
+    {
+      "ad": "Ailem",
+      "cumleler": [
+        {"kisa": "Çay", "cumle": "Birlikte çay içelim mi?"},
+        "Biraz dinlenmek istiyorum."
+      ]
+    }
+  ]
+}
+```
+
+En fazla 6 konu ve konu başına 6 cümle gösterilir; daha küçük kutuları webcam'le tutturmak zor olurdu.
+Dosyada hata varsa hazır cümleler açılır ve hatanın nedeni ekranda yazar.
+
 ## Başınızı çevirip geri döndüğünüzde
 
 Mutfakta ya da çalarken ekrandan başınızı çevirmeniz normaldir. Uygulama bunu şöyle karşılar:
@@ -379,7 +423,7 @@ sonraki açılışta hatırlanır.
 | Kendini düzelt | açık / kapalı |
 | Dönünce düzelt | açık / kapalı |
 | Göz kapatma | kapalı / duraklat / seç ve duraklat |
-| Sesli okuma | açık / kapalı |
+| Sesli okuma (Tarif Asistanı) | açık / kapalı |
 | Göz molası hatırlatması | açık / kapalı |
 | Akan sayfa | açık / kapalı |
 | Okuma odağı | açık / kapalı |
@@ -447,6 +491,7 @@ Ayrıntılı anlatım: [docs/kod-aciklamasi.md](docs/kod-aciklamasi.md)
 | [Gazemarks](https://oro.open.ac.uk/22672) (Kern, Marshall, Schmidt, 2010) | Dikkati dağılan kullanıcıya son baktığı yeri göstermek | Okuma Asistanı'nda "Burada kalmıştınız" |
 | [OptiKey](https://github.com/OptiKey/OptiKey) | Bakışla yazma, uyku tuşu, sesli okuma | Duraklatma ve tarif adımlarını sesli okuma |
 | [EyeSense](https://github.com/8ernity/EyeSense), [eye-tracker](https://github.com/shaal/eye-tracker) | Göz kırparak tıklama | Göz kapatarak seçme; doğal kırpmayla karışmasın diye en az 0,6 saniye |
+| [Look to Speak](https://experiments.withgoogle.com/looktospeak) (Google) | Telefonda sola, sağa ya da yukarı bakarak listeden cümle seçip söyletme | Konuşma Panosu; ekranda bakılan yer bilindiği için cümle tek bakışla seçilir |
 | 20-20-20 önerisi | Saate bakan hatırlatıcılar | Yalnızca ekrana bakılan süreyi sayan, bakınca duran mola |
 
 Bu projelerden kod alınmadı; fikirler Bakışla'nın yapısına göre baştan yazıldı.

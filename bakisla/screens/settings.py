@@ -47,7 +47,7 @@ EXPLANATIONS = {
     "show_cursor": "Baktığınız yeri gösteren daire",
     "cursor_size": "İmleç dairesinin büyüklüğü",
     "theme": "Koyu tema akşam gözü daha az yorar",
-    "sound": "Zamanlayıcı, mola ve test sesleri; kapalıysa sesli okuma da susar",
+    "sound": "Bütün sesler; kapalıysa sesli okuma ve Konuşma Panosu da susar",
     "pose_warning": "Kalibrasyondaki duruştan uzaklaşınca yön gösterir",
     "learn_from_selection": "Her seçimde küçük kaymaları kendiliğinden düzeltir",
     "eye_gestures": "2 sn kapatınca durur; seç açıksa kısa kapatınca seçer",

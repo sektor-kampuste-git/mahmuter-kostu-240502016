@@ -15,6 +15,7 @@ Her şey bilgisayarda çalışır; internet, bulut servisi veya ücretli bir API
 | Tarif Asistanı | Yemek yaparken eller doluyken tarifi adım adım gösterir; adımları sesli okur, zamanlayıcıyı bakarak başlatır. |
 | Nota Çevirici | Enstrüman çalarken nota sayfasını (resim veya PDF) köşeye bakarak çevirir ya da siz okudukça sayfayı yarım yarım kendisi yeniler. |
 | Okuma Asistanı | Okurken zorlandığınız paragrafı fark eder; yüklediğiniz metni veya PDF'i yerel bir dil modeliyle o anda açıklar. |
+| Konuşma Panosu | Konuşamayan birinin yerine, baktığı cümleyi Türkçe sesle söyler. |
 
 **Proje klasörü:** [`bakisla/`](bakisla/) · **Kurulum ve kullanım:** [bakisla/README.md](bakisla/README.md) ·
 **Kodun açıklaması:** [bakisla/docs/kod-aciklamasi.md](bakisla/docs/kod-aciklamasi.md)

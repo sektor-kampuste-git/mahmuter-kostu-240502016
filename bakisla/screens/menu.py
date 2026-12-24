@@ -1,4 +1,4 @@
-"""Ana menü: üç büyük mod kutusu ve altta sık kullanılan araçlar; hepsi bakarak seçilir.
+"""Ana menü: dört büyük mod kutusu ve altta sık kullanılan araçlar; hepsi bakarak seçilir.
 
 Kutuların büyük olmasının sebebi webcam'in hassasiyetinin düşük olması. Araç butonları
 (Ayarlar, Göz molası, Hızlı düzelt, Yeniden kalibre et) daha küçük ve kutulardan ayrı bir sırada durur.
@@ -21,6 +21,7 @@ MODES: List[Tuple[str, str, str, str]] = [
     ("recipe", "Tarif Asistanı", "Mutfakta eller doluyken tarifi adım adım takip edin.", "pot"),
     ("sheet", "Nota Çevirici", "Çalarken nota sayfasını bakarak çevirin.", "note"),
     ("reading", "Okuma Asistanı", "Zorlandığınız yeri fark edip yerel yapay zekâ ile açıklar.", "book"),
+    ("speech", "Konuşma Panosu", "Baktığınız cümleyi sizin yerinize sesli söyler.", "speech"),
 ]
 # (işlem, başlık, ikon)
 TOOLS: List[Tuple[str, str, str]] = [
@@ -52,9 +53,9 @@ class MenuScreen(Screen):
         super().__init__(app)
         width, height = app.screen_size
         fonts = app.fonts
-        gap = fonts.px(48)
-        side = int(width * 0.06)
-        box_w = (width - side * 2 - gap * 2) // 3
+        gap = fonts.px(32)
+        side = int(width * 0.04)
+        box_w = (width - side * 2 - gap * (len(MODES) - 1)) // len(MODES)
         box_h = int(height * 0.42)
         top = int(height * 0.23)
 

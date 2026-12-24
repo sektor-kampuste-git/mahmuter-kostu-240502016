@@ -1,0 +1,70 @@
+{
+  "konular": [
+    {
+      "ad": "İhtiyaçlar",
+      "cumleler": [
+        {"kisa": "Su", "cumle": "Su içebilir miyim?"},
+        {"kisa": "Yemek", "cumle": "Acıktım, bir şeyler yemek istiyorum."},
+        {"kisa": "Tuvalet", "cumle": "Tuvalete gitmek istiyorum."},
+        {"kisa": "Üşüdüm", "cumle": "Üşüdüm, üstümü örter misiniz?"},
+        {"kisa": "Sıcakladım", "cumle": "Çok sıcak oldu, pencereyi açar mısınız?"},
+        {"kisa": "Dinlenmek", "cumle": "Biraz dinlenmek istiyorum."}
+      ]
+    },
+    {
+      "ad": "Sağlık",
+      "cumleler": [
+        {"kisa": "Ağrım var", "cumle": "Ağrım var, yardım eder misiniz?"},
+        {"kisa": "Nefes", "cumle": "Nefes almakta zorlanıyorum."},
+        {"kisa": "İlaç", "cumle": "İlaç saatim geldi mi?"},
+        {"kisa": "Oturuşum", "cumle": "Rahat değilim, oturuşumu düzeltir misiniz?"},
+        {"kisa": "Başım dönüyor", "cumle": "Başım dönüyor."},
+        {"kisa": "Doktor", "cumle": "Doktorla görüşmek istiyorum."}
+      ]
+    },
+    {
+      "ad": "Konuşma",
+      "cumleler": [
+        {"kisa": "Bir dakika", "cumle": "Bir dakika, cevabımı seçiyorum."},
+        {"kisa": "Tekrar", "cumle": "Tekrar söyler misiniz?"},
+        {"kisa": "Yavaş", "cumle": "Biraz daha yavaş konuşur musunuz?"},
+        {"kisa": "Yanlış seçtim", "cumle": "Yanlış seçtim, onu demek istememiştim."},
+        {"kisa": "Evet mi, hayır mı", "cumle": "Bana evet ya da hayır diyebileceğim bir soru sorun."},
+        {"kisa": "Bilmiyorum", "cumle": "Bilmiyorum."}
+      ]
+    },
+    {
+      "ad": "Duygular",
+      "cumleler": [
+        {"kisa": "İyiyim", "cumle": "İyiyim, merak etmeyin."},
+        {"kisa": "Yorgunum", "cumle": "Yorgunum."},
+        {"kisa": "Mutluyum", "cumle": "Bugün çok mutluyum."},
+        {"kisa": "Canım sıkkın", "cumle": "Canım biraz sıkkın."},
+        {"kisa": "Endişeliyim", "cumle": "Endişeliyim, benimle konuşur musunuz?"},
+        {"kisa": "Yalnız kalmak", "cumle": "Biraz yalnız kalmak istiyorum."}
+      ]
+    },
+    {
+      "ad": "Sohbet",
+      "cumleler": [
+        {"kisa": "Merhaba", "cumle": "Merhaba, nasılsınız?"},
+        {"kisa": "Teşekkürler", "cumle": "Çok teşekkür ederim."},
+        {"kisa": "Günün nasıldı", "cumle": "Günün nasıl geçti?"},
+        {"kisa": "Seviyorum", "cumle": "Seni seviyorum."},
+        {"kisa": "Şaka", "cumle": "Şaka yapıyorum!"},
+        {"kisa": "Görüşürüz", "cumle": "Sonra görüşürüz."}
+      ]
+    },
+    {
+      "ad": "Ev",
+      "cumleler": [
+        {"kisa": "Işığı aç", "cumle": "Işığı açar mısınız?"},
+        {"kisa": "Işığı kapat", "cumle": "Işığı kapatır mısınız?"},
+        {"kisa": "Televizyon", "cumle": "Televizyonu açar mısınız?"},
+        {"kisa": "Müzik", "cumle": "Müzik açar mısınız?"},
+        {"kisa": "Sesi kıs", "cumle": "Sesi biraz kısar mısınız?"},
+        {"kisa": "Telefon", "cumle": "Telefonumu verir misiniz?"}
+      ]
+    }
+  ]
+}
