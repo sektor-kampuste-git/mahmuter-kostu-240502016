@@ -37,17 +37,18 @@ jobs:
       - run: pip install -r web/requirements.txt
       - run: python -m unittest tests.test_web tests.test_explanation
 
-  # 34 vakayı gerçek modelle koşar. LLM_API_KEY gizli değişkeni yoksa kırmızı olur; sessizce atlanmaz.
+  # 34 vakayı gerçek modelle koşar. Elle başlatılır (Actions > Bakışla > Run workflow): bir koşu, canlı sayfayla ortak
+  # olan günlük 100 isteğin yaklaşık 60'ını harcar. LLM_API_KEY gizli değişkeni yoksa kırmızı olur.
   eval:
     needs: test
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     timeout-minutes: 30
     env:
       BAKISLA_LLM_PROVIDER: openai
       BAKISLA_LLM_ALLOW_REMOTE: "1"
-      BAKISLA_LLM_URL: ${{ vars.LLM_URL }}
-      BAKISLA_LLM_MODEL: ${{ vars.LLM_MODEL }}
+      BAKISLA_LLM_URL: ${{ vars.LLM_URL || 'https://api.groq.com/openai/v1' }}
+      BAKISLA_LLM_MODEL: ${{ vars.LLM_MODEL || 'openai/gpt-oss-20b' }}
       BAKISLA_LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
     steps:
       - uses: actions/checkout@v4

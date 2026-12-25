@@ -70,8 +70,11 @@ Ayrıntı ve model kurmadan kullanım: [bakisla/README.md](bakisla/README.md#kur
 
 - **Yerelde:** 61 testin 61'i geçti (25.12.2026, Windows 11, Python 3.12). Bunların 3'ü tarayıcı sayfasını dener ve
   `web/requirements.txt` kurulu ortamda koşar; kalanı kamera ya da model istemez.
-- **CI:** Bu repoda henüz başarılı bir CI koşusu yok. İş akışı hazır ([bakisla.yml](.github/workflows/bakisla.yml)), ama
-  organizasyonun aylık ücretsiz GitHub Actions süresi dolduğu için koşamıyor. Rozet bu yüzden yeşil değil.
+- **CI testleri:** Her push'ta koşar ([bakisla.yml](.github/workflows/bakisla.yml)). Masaüstü (Windows) ve tarayıcı sayfası
+  (Linux) testleri CI'da geçti (25.12.2026).
+- **CI'da model ölçümü:** Elle başlatılır ve henüz başarıyla koşmadı, çünkü `LLM_API_KEY` GitHub'a eklenmedi. Bir koşu, canlı
+  sayfayla ortak olan günlük 100 isteğin yaklaşık 60'ını harcadığı için her push'ta çalışmaz. **Rozet yalnızca testleri
+  gösterir;** aşağıdaki ölçüm sonuçları bilgisayarımda alındı.
 
 ```powershell
 cd bakisla
@@ -176,7 +179,7 @@ bulutta liste fiyatıyla şu kadar tutar (OpenRouter, 25.12.2026; ödenmiş fatu
 
 ### Yol haritası
 
-1. Actions süresi yenilenince ilk CI koşusu.
+1. Model ölçümünün CI'da ilk koşusu.
 2. Etiketlemenin, projeyi yazmamış ikinci bir kişiyle tekrarlanması.
 3. Beş öğrenciyle asistanlı ve asistansız okuma denemesi.
 

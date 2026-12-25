@@ -23,7 +23,7 @@
 | RAG ve kaynak gösterme (H5) | Evet; hibrit arama yok, yalnızca BM25 | [search.py](bakisla/core/search.py) | en fazla 4 paragraf |
 | Spec ve AGENTS.md ile geliştirme (H6) | Evet; spec bu uyarlama için yazıldı | [SPEC.md](bakisla/SPEC.md), [AGENTS.md](bakisla/AGENTS.md), [tests/](bakisla/tests/) | 61/61 yerel test geçti |
 | Araç çağıran ajan / MCP (H7) | Hayır, RAG yolu seçildi | Bütçe freni: [llm.py](bakisla/core/llm.py) | günlük 0,50 USD |
-| Eval, CI, red team, iz (H8) | Kısmen: CI dosyası hazır; organizasyonun Actions süresi dolduğu için hiç koşmadı, testler yerelde geçti | [vakalar.json](bakisla/evals/vakalar.json), [sonuc.json](bakisla/evals/sonuc.json), [bakisla.yml](.github/workflows/bakisla.yml) | yerel 24/34, Groq 26/34 |
+| Eval, CI, red team, iz (H8) | Kısmen: testler CI'da geçti (25.12.2026); model ölçümü CI'da elle başlatılır ve anahtar eklenmediği için henüz koşmadı, yerelde yapıldı | [vakalar.json](bakisla/evals/vakalar.json), [sonuc.json](bakisla/evals/sonuc.json), [bakisla.yml](.github/workflows/bakisla.yml) | yerel 24/34, Groq 26/34 |
 | Risk sınıfı, KVKK, insan kararı (H9) | Evet; geri ödeme hesabı yok | [kullanim_senaryosu.md](bakisla/docs/kullanim_senaryosu.md) | kazanılan süre ölçülmedi |
 
 ## Değerlendirme sonuçları
@@ -101,6 +101,6 @@ bulutta liste fiyatıyla şu kadar tutar (OpenRouter, 25.12.2026; ödenmiş fatu
   yaz" cümlesine uydu. Şimdi talimat kalıbı çıkarılıyor ve denetimden geçmeyen cevap gösterilmiyor.
 
 ## Bilinen eksikler ve sonraki adım
-1. Actions süresi yenilenince ilk CI koşusu; `LLM_API_KEY` GitHub Secrets'a eklenmeli.
+1. Model ölçümünün CI'da ilk koşusu; `LLM_API_KEY` GitHub Secrets'a eklenmeli.
 2. Etiketlemenin, projeyi yazmamış ikinci bir kişiyle tekrarlanması.
 3. Beş öğrenciyle asistanlı ve asistansız okuma denemesi; kazanılan süre o zaman ölçülecek.

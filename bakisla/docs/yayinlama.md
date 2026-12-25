@@ -27,7 +27,10 @@ Anahtar yalnızca aşağıdaki iki yere yazılır; koda, mesajlara ya da commit'
 ## 2. GitHub Actions'ta ölçüm
 Repo → Settings → Secrets and variables → Actions:
 - **Secrets:** `LLM_API_KEY`
-- **Variables:** `LLM_URL` = `https://api.groq.com/openai/v1`, `LLM_MODEL` = `openai/gpt-oss-20b`
+- **Variables (isteğe bağlı):** `LLM_URL`, `LLM_MODEL`. Boşsa Groq ve `openai/gpt-oss-20b` kullanılır.
+
+Sonra Actions → Bakışla → Run workflow. Bir koşu günlük 100 isteğin yaklaşık 60'ını harcar; canlı sayfa da aynı
+sınırı kullandığı için sunumdan hemen önce başlatılmamalı.
 
 ## Bilinmesi gerekenler
 - Groq'un ücretsiz hesabında sınır günde 100 istek, dakikada 8.000 token (25.12.2026, servisin cevabından okundu).

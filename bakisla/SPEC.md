@@ -16,7 +16,7 @@ kaynağı belli bir açıklama göstermek.
 - [x] K9. Açıklama bölümü aynı kodla tarayıcıda da açılır (`web/app.py`).
 - [x] K10. Tarayıcı sayfası herkese açık bir adreste yayındadır (https://jukcgxarabp9znzwwoxhxv.streamlit.app).
 - [x] K6. Aynı kod en az bir bulut sağlayıcısıyla da ölçülür (Groq, 26/34).
-- [ ] K7. Testler ve ölçüm GitHub Actions'ta yeşildir (organizasyonun Actions süresi dolduğu için henüz koşmadı).
+- [ ] K7. Testler ve ölçüm GitHub Actions'ta yeşildir (testler CI'da geçti; model ölçümü anahtar eklenmediği için CI'da henüz koşmadı).
 - [x] K8. Hakem model insan etiketleriyle karşılaştırılır (`tools/okuma_eval.py --etiketle`; uyum 17/22).
 
 ## Kapsam dışı
