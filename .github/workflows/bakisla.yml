@@ -1,0 +1,66 @@
+name: Bakışla
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: bakisla
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: bakisla/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -t .
+
+  # Tarayıcı sayfası, yayınlandığı ortama benzer biçimde (Linux, yalnızca kendi paketleriyle) denenir.
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: bakisla/web/requirements.txt
+      - run: pip install -r web/requirements.txt
+      - run: python -m unittest tests.test_web tests.test_explanation
+
+  # 34 vakayı gerçek modelle koşar. LLM_API_KEY gizli değişkeni yoksa kırmızı olur; sessizce atlanmaz.
+  eval:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      BAKISLA_LLM_PROVIDER: openai
+      BAKISLA_LLM_ALLOW_REMOTE: "1"
+      BAKISLA_LLM_URL: ${{ vars.LLM_URL }}
+      BAKISLA_LLM_MODEL: ${{ vars.LLM_MODEL }}
+      BAKISLA_LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: bakisla/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: python tools/okuma_eval.py --esik 22 --cikti evals/sonuc_ci.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: okuma-eval
+          path: bakisla/evals/sonuc_ci.json
+          if-no-files-found: ignore

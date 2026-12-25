@@ -1,51 +1,48 @@
-"""Yerel dil modeliyle (Ollama) zorlanılan paragrafı açıklama.
+"""Dil modeliyle zorlanılan paragrafı açıklama.
 
-Okuma Asistanı, kullanıcının zorlandığı paragrafı hazır bir metinle değil, o anda yerel bir
-dil modeline düşündürerek açıklar. Model bu bilgisayarda Ollama ile çalışır; metin hiçbir
-şekilde internete gönderilmez. Güvenlik için model adresi yalnızca bu bilgisayar
-(localhost / 127.0.0.1 / ::1) olabilir; başka bir adres verilirse özellik kapanır.
+Okuma Asistanı, zorlanılan paragrafı hazır bir metinle değil, o anda bir dil modeline düşündürerek
+açıklar. Model varsayılan olarak bu bilgisayarda Ollama ile çalışır; metin internete gönderilmez.
+
+Sağlayıcı kodda değil `.env` dosyasında seçilir:
+    ollama   Bu bilgisayardaki Ollama (varsayılan)
+    openai   OpenAI uyumlu herhangi bir servis (/chat/completions): OpenRouter, Groq, Gemini, LM Studio...
+Güvenlik: internetteki bir adres yalnızca BAKISLA_LLM_ALLOW_REMOTE=1 yazılırsa ve https ise kullanılır.
+Yazılmadıysa özellik kapanır; belge yanlışlıkla dışarı gitmez.
 
 Akış:
 1. Okuma takibi bir paragrafta zorlanıldığını anlayınca açıklama işi kuyruğa eklenir
-   (kullanıcı butona bakmadan önce). Böylece kullanıcı açıklamayı istediğinde model
-   büyük ihtimalle düşünmeyi bitirmiş olur.
-2. Model önce düşünür (akıl yürüten modellerde "thinking" metni), sonra şu biçimde yazar:
-       ZOR KISIMLAR: ifade 1; ifade 2
-       AÇIKLAMA: ...
-   "Zor kısımlar" paragrafta vurgulanır, açıklama ekranda canlı olarak akar.
+   (kullanıcı butona bakmadan önce), böylece açıklama istendiğinde çoğu zaman hazırdır.
+2. Model düşünür ve JSON biçiminde cevap verir. Cevap core/explanation.py'deki kurallarla denetlenir.
+   Geçmezse nedeni modele yazılıp bir kez daha istenir; yine geçmezse cevap gösterilmez.
 3. İşler tek tek çalışır (ekran kartı tek modeli bir kez yükler). Kullanıcının o an istediği
-   iş kuyruğun başına alınır.
+   iş kuyruğun başına alınır. Token, süre ve maliyet core/usage_log.py ile kaydedilir.
 
-Ollama ile konuşmak için ek kütüphane gerekmez: Python'un urllib modülüyle HTTP isteği atılır,
-cevap satır satır JSON olarak (akış halinde) okunur.
+Ek HTTP kütüphanesi gerekmez: Python'un urllib modülü kullanılır.
 """
 
 import json
-import re
 import threading
 import time
 import urllib.error
 import urllib.request
 from collections import deque
-from dataclasses import dataclass, field
-from typing import Deque, Dict, List, Optional, Tuple
+from dataclasses import dataclass
+from typing import Deque, Dict, List, Optional, Type
 from urllib.parse import urlparse
 
-LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
-CONTEXT_CHARS = 700    # önceki/sonraki paragraftan modele verilecek en fazla karakter
-MAX_TOKENS = 1500      # düşünme + cevap için üst sınır
+from pydantic import BaseModel, ValidationError
 
-SYSTEM_PROMPT = (
-    "Sen sabırlı bir ders asistanısın. Öğrenci bir metni okurken bir paragrafta zorlandı. "
-    "Önce öğrencinin nerede takılmış olabileceğini düşün: bilmediği terimler, uzun ve iç içe cümleler, "
-    "önceki paragraftan gelen ve bilinmesi gereken bilgi. Sonra cevabını tam olarak şu iki satır "
-    "biçiminde yaz:\n"
-    "ZOR KISIMLAR: <paragraftan aynen alınmış en fazla 4 kısa ifade, noktalı virgülle ayrılmış>\n"
-    "AÇIKLAMA: <Türkçe açıklama>\n"
-    "Açıklama kuralları: en fazla 120 kelime; kısa ve sade cümleler; zor terimleri günlük dille anlat; "
-    "işe yararsa günlük hayattan bir benzetme kullan; metinde olmayan bilgi uydurma; başlık, madde "
-    "işareti veya markdown kullanma."
-)
+from core.explanation import Explanation, Request, json_part
+from core.usage_log import UsageLog
+
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+MAX_TOKENS = 1500      # düşünme + cevap için üst sınır
+ATTEMPTS = 2           # denetimden geçmeyen cevap için toplam deneme sayısı
+NETWORK_ERRORS = (urllib.error.URLError, OSError, ValueError)
+
+
+class InvalidAnswer(Exception):
+    """Model cevap verdi ama cevap denetimden geçmedi."""
 
 
 def is_local_url(url: str) -> bool:
@@ -56,69 +53,33 @@ def is_local_url(url: str) -> bool:
         return False
 
 
-def _clip(text: str, limit: int = CONTEXT_CHARS) -> str:
-    """Metni yaklaşık sınırda, kelime ortasından bölmeden kısaltır."""
-    return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0] + " ..."
-
-
-def build_messages(title: str, paragraph: str, previous: str = "", following: str = "",
-                   reading_note: str = "", level: int = 0, earlier_answer: str = "") -> List[dict]:
-    """Modele gidecek mesajları hazırlar.
-
-    level 0: normal açıklama. level 1: öğrenci ilk açıklamayı da zor buldu, çok daha basit anlat.
-    reading_note: okuma takibinden gelen bilgi (ör. "beklenenden 2.4 kat uzun baktı, 3 kez geri döndü").
-    """
-    parts = [f"Belge: {title}"]
-    if previous:
-        parts.append(f"Önceki paragraf:\n{_clip(previous)}")
-    parts.append(f"Öğrencinin zorlandığı paragraf:\n{paragraph}")
-    if following:
-        parts.append(f"Sonraki paragraf:\n{_clip(following)}")
-    if reading_note:
-        parts.append(f"Okuma verisi: {reading_note}")
-    if level > 0 and earlier_answer:
-        parts.append(f"Daha önce yaptığın açıklama:\n{earlier_answer}\n\nÖğrenci bu açıklamayı da zor buldu. "
-                     "Bu kez çok daha basit anlat: konuyu hiç bilmeyen birine anlatır gibi, "
-                     "tek bir somut benzetme kullan, teknik terimleri gerekmedikçe kullanma.")
-    else:
-        parts.append("Bu paragrafı öğrenciye açıkla.")
-    return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": "\n\n".join(parts)}]
-
-
-def parse_answer(text: str) -> Tuple[List[str], str]:
-    """Model cevabından (zor kısımlar, açıklama) çıkarır. Biçime uyulmadıysa hepsi açıklama sayılır."""
-    hard: List[str] = []
-    match = re.search(r"ZOR\s*KISIMLAR\s*:\s*(.*)", text, flags=re.IGNORECASE)
-    if match:
-        hard = [h.strip(" \"'“”.,") for h in re.split(r"[;,]", match.group(1).split("\n")[0])]
-        hard = [h for h in hard if 1 < len(h) <= 60][:4]
-    explanation = re.split(r"A[ÇC]IKLAMA\s*:\s*", text, maxsplit=1, flags=re.IGNORECASE)
-    if len(explanation) == 2:
-        return hard, explanation[1].strip()
-    if match:  # açıklama satırı henüz gelmedi (akış sürüyor)
-        return hard, ""
-    return hard, text.strip()
-
-
 @dataclass
 class ExplanationJob:
     """Bir paragrafın açıklama işi. Alanlar arka plandaki iş parçacığı tarafından doldurulur."""
 
     key: tuple
-    messages: List[dict]
+    request: Request
     status: str = "sırada"      # sırada, düşünüyor, yazıyor, hazır, hata
     thinking: str = ""
-    answer: str = ""
+    result: Optional[Explanation] = None   # yalnızca denetimden geçen cevap
     error: str = ""
+    rejected: bool = False      # hata, denetimden geçemeyen cevap yüzünden mi
+    attempts: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    usd: float = 0.0
     started_at: float = 0.0
-    thinking_seconds: float = 0.0
     finished_at: float = 0.0
-    hard_parts: List[str] = field(default_factory=list)
 
     @property
     def explanation(self) -> str:
-        """Şu ana kadar gelen açıklama metni (zor kısımlar satırı hariç)."""
-        return parse_answer(self.answer)[1]
+        """Denetimden geçmiş açıklama metni (yoksa boş)."""
+        return self.result.aciklama if self.result else ""
+
+    @property
+    def hard_parts(self) -> List[str]:
+        """Paragrafta altı çizilecek ifadeler."""
+        return self.result.zor_kisimlar if self.result else []
 
     @property
     def done(self) -> bool:
@@ -132,19 +93,27 @@ class ExplanationJob:
         return (self.finished_at or time.monotonic()) - self.started_at
 
 
-class LocalLLM:
-    """Ollama'ya bağlanan, açıklama işlerini sırayla çalıştıran yardımcı."""
+class LanguageModel:
+    """Modele bağlanan, açıklama işlerini sırayla çalıştıran yardımcı."""
 
-    def __init__(self, url: str, model: str, think: str = "medium", enabled: bool = True) -> None:
-        """url: Ollama adresi; model: model adı; think: düşünme düzeyi (low/medium/high/off)."""
+    def __init__(self, url: str, model: str, think: str = "low", enabled: bool = True, provider: str = "ollama",
+                 api_key: str = "", allow_remote: bool = False, log: Optional[UsageLog] = None,
+                 daily_budget: float = 0.5) -> None:
+        """url: servis adresi; think: düşünme düzeyi (low/medium/high/off); daily_budget: günlük USD sınırı."""
         self.url = url.rstrip("/")
         self.model = model
         self.think = think
-        self.enabled = enabled and is_local_url(url)
+        self.provider = provider
+        self.log = log
+        self.daily_budget = daily_budget
+        self.max_tokens = MAX_TOKENS
+        self._api_key = api_key
+        self.local = is_local_url(url)
+        self.enabled = enabled and (self.local or (allow_remote and url.startswith("https://")))
         self.status = "kontrol edilmedi"   # hazır, kapalı, model yok, kontrol ediliyor...
-        self.problem = "" if enabled else "Yerel model ayarlardan kapatılmış."
-        if enabled and not is_local_url(url):
-            self.problem = "Güvenlik: model adresi yalnızca bu bilgisayar (localhost) olabilir."
+        self.problem = "" if enabled else "Dil modeli ayarlardan kapatılmış."
+        if enabled and not self.enabled:
+            self.problem = "Güvenlik: internetteki bir model için BAKISLA_LLM_ALLOW_REMOTE=1 ve https adresi gerekir."
         self.jobs: Dict[tuple, ExplanationJob] = {}
         self._queue: Deque[tuple] = deque()
         self._lock = threading.Lock()
@@ -167,6 +136,9 @@ class LocalLLM:
 
     def _check(self) -> None:
         """Model listesini sorar; model varsa boş bir istekle belleğe yükler (ilk açıklama hızlansın)."""
+        if self.provider != "ollama":  # uyumlu servislerde ön kontrol yok; sorun olursa ilk istekte görünür
+            self.status, self.problem = "hazır", ""
+            return
         try:
             with urllib.request.urlopen(f"{self.url}/api/tags", timeout=3) as response:
                 names = [m.get("name", "") for m in json.loads(response.read()).get("models", [])]
@@ -187,19 +159,22 @@ class LocalLLM:
         self.problem = ""
 
     def _post(self, path: str, body: dict, timeout: float):
-        """Ollama'ya JSON gövdeli POST isteği atar, cevap nesnesini döndürür."""
-        request = urllib.request.Request(f"{self.url}{path}", data=json.dumps(body).encode("utf-8"),
-                                         headers={"Content-Type": "application/json"})
+        """Servise JSON gövdeli POST isteği atar, cevap nesnesini döndürür."""
+        # Bazı servisler (ör. Groq) urllib'in varsayılan kimliğini 403 ile engeller
+        headers = {"Content-Type": "application/json", "User-Agent": "python-client/1.0"}
+        if self._api_key:
+            headers["Authorization"] = f"Bearer {self._api_key}"
+        request = urllib.request.Request(f"{self.url}{path}", data=json.dumps(body).encode("utf-8"), headers=headers)
         return urllib.request.urlopen(request, timeout=timeout)
 
     # ------------------------------------------------------------------ işler
 
-    def request(self, key: tuple, messages: List[dict], urgent: bool = False) -> ExplanationJob:
+    def request(self, key: tuple, request: Request, urgent: bool = False) -> ExplanationJob:
         """Açıklama işi ekler (zaten varsa onu döndürür). urgent: kuyruğun başına al."""
         with self._lock:
             job = self.jobs.get(key)
             if job is None:
-                job = ExplanationJob(key, messages)
+                job = ExplanationJob(key, request)
                 self.jobs[key] = job
                 self._queue.append(key)
             if urgent and key in self._queue:
@@ -224,59 +199,91 @@ class LocalLLM:
                 if key is None:
                     self._wake.clear()
             if key is not None:
-                self._run(self.jobs[key])
+                self.run(self.jobs[key])
 
-    def _run(self, job: ExplanationJob) -> None:
-        """Bir işi akış halinde çalıştırır: düşünme ve cevap metni geldikçe işe eklenir."""
+    def run(self, job: ExplanationJob) -> None:
+        """Bir açıklama işini baştan sona çalıştırır; sonucu ya da anlaşılır bir hatayı işe yazar."""
         job.started_at = time.monotonic()
         job.status = "düşünüyor"
-        body = {"model": self.model, "messages": job.messages, "stream": True, "keep_alive": "10m",
-                "options": {"temperature": 0.3, "num_predict": MAX_TOKENS}}
-        if self.think != "off":
-            body["think"] = self.think
         try:
-            self._stream(job, body)
+            job.result = self.ask("açıkla", job.request.messages, Explanation, job.request.context, job)
+            job.status = "hazır"
+        except InvalidAnswer:
+            job.error = "Model güvenilir bir açıklama üretemedi."
+            job.rejected = True
         except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")
-            if "think" in detail.lower() and "think" in body:
-                body.pop("think")  # model düşünmeyi desteklemiyor: düşünmeden tekrar dene
-                try:
-                    self._stream(job, body)
-                except (urllib.error.URLError, OSError, ValueError) as again:
-                    self._fail(job, f"Model cevap vermedi: {again}")
-            else:
-                self._fail(job, f"Model hata verdi: {detail[:200]}")
-        except (urllib.error.URLError, OSError, ValueError) as exc:
-            self._fail(job, f"Model cevap vermedi: {exc}")
+            job.error = {401: "Model anahtarı geçersiz.", 404: "Model bulunamadı.",
+                         429: "Model çok yoğun ya da kota doldu; biraz sonra deneyin."}.get(
+                             exc.code, f"Model servisi hata verdi ({exc.code}).")
+        except PermissionError as exc:
+            job.error = str(exc)
+        except NETWORK_ERRORS:
+            job.error = "Modele ulaşılamadı ya da cevap yarım kaldı."
+            self.status = "kontrol edilmedi"
+        job.finished_at = time.monotonic()
+        if job.result is None:
+            job.status = "hata"
 
-    def _stream(self, job: ExplanationJob, body: dict) -> None:
-        """Cevabı satır satır okur. Her satır bir JSON parçasıdır."""
+    def ask(self, task: str, messages: List[dict], schema: Type[BaseModel], context: dict,
+            job: ExplanationJob, think: str = "") -> BaseModel:
+        """Şemaya uyan ve denetimden geçen cevabı döndürür; geçmeyen cevabın nedenini modele yazıp yeniden ister."""
+        if self.log and self.log.spent_today() >= self.daily_budget:
+            raise PermissionError("Bugünkü model bütçesi doldu.")
+        history, outcome, started = list(messages), "ağ hatası", time.monotonic()
+        send = self._ask_ollama if self.provider == "ollama" else self._ask_openai
+        try:
+            for job.attempts in range(1, ATTEMPTS + 1):
+                answer = send(history, schema, think or self.think, job)
+                try:
+                    result = schema.model_validate_json(json_part(answer), context=context)
+                    outcome = "tamam"
+                    return result
+                except ValidationError as exc:
+                    outcome = "geçersiz cevap"
+                    reasons = "; ".join(e["msg"].replace("Value error, ", "") for e in exc.errors())
+                    history = messages + [{"role": "assistant", "content": answer or "-"},
+                                          {"role": "user", "content": f"Cevabın kabul edilmedi: {reasons} Düzelt, yalnızca JSON yaz."}]
+                    job.status = "düşünüyor"
+            raise InvalidAnswer(reasons)
+        finally:
+            if self.log:
+                job.usd = self.log.cost(self.model, job.input_tokens, job.output_tokens)
+                self.log.write(islem=task, saglayici=self.provider, model=self.model, durum=outcome, deneme=job.attempts,
+                               girdi_token=job.input_tokens, cikti_token=job.output_tokens,
+                               sn=round(time.monotonic() - started, 1), usd=job.usd,
+                               paragraflar=sorted(context.get("sources", {})))
+
+    def _ask_ollama(self, messages: List[dict], schema: Type[BaseModel], think: str, job: ExplanationJob) -> str:
+        """Ollama'nın kendi arayüzü: düşünme metni akış halinde gelir (her satır bir JSON parçası)."""
+        body = {"model": self.model, "messages": messages, "stream": True, "keep_alive": "10m",
+                "format": schema.model_json_schema(), "think": False if think == "off" else think,
+                "options": {"temperature": 0, "num_predict": self.max_tokens}}
+        answer = ""
         with self._post("/api/chat", body, timeout=180) as response:
             for line in response:
-                if not line.strip():
-                    continue
-                chunk = json.loads(line)
+                chunk = json.loads(line) if line.strip() else {}
                 message = chunk.get("message", {})
-                if message.get("thinking"):
-                    job.thinking += message["thinking"]
+                job.thinking += message.get("thinking") or ""
                 if message.get("content"):
-                    if job.status == "düşünüyor":
-                        job.thinking_seconds = time.monotonic() - job.started_at
-                        job.status = "yazıyor"
-                    job.answer += message["content"]
-                    job.hard_parts = parse_answer(job.answer)[0]
+                    job.status = "yazıyor"
+                    answer += message["content"]
                 if chunk.get("done"):
-                    break
-        job.finished_at = time.monotonic()
-        if not job.thinking_seconds:
-            job.thinking_seconds = job.finished_at - job.started_at
-        job.status = "hazır" if job.explanation else "hata"
-        if not job.explanation:
-            job.error = "Model boş bir açıklama döndürdü."
+                    job.input_tokens += chunk.get("prompt_eval_count", 0)
+                    job.output_tokens += chunk.get("eval_count", 0)
+        return answer
 
-    def _fail(self, job: ExplanationJob, message: str) -> None:
-        """İşi hatalı olarak bitirir ve modelin durumunu yeniden kontrol edilecek hale getirir."""
-        job.error = message
-        job.status = "hata"
-        job.finished_at = time.monotonic()
-        self.status = "kontrol edilmedi"
+    def _ask_openai(self, messages: List[dict], schema: Type[BaseModel], think: str, job: ExplanationJob) -> str:
+        """OpenAI uyumlu servisler: cevap tek parça gelir."""
+        body = {"model": self.model, "messages": messages, "temperature": 0, "max_tokens": self.max_tokens,
+                # Şema servise bırakılmaz: Groq, sondaki "}" eksik kalınca cevabın tamamını 400 ile atıyordu.
+                # Alanları istek tarif eder, uygunluğu aşağıdaki model_validate_json denetler.
+                "response_format": {"type": "json_object"}}
+        if think != "off":
+            body["reasoning_effort"] = think
+        with self._post("/chat/completions", body, timeout=180) as response:
+            data = json.loads(response.read())
+        usage = data.get("usage") or {}
+        job.input_tokens += usage.get("prompt_tokens", 0)
+        job.output_tokens += usage.get("completion_tokens", 0)
+        choices = data.get("choices") or [{}]
+        return (choices[0].get("message") or {}).get("content") or ""

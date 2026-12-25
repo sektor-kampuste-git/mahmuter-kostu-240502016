@@ -5,7 +5,7 @@ varsa önce o yüklenir. Değer yoksa veya hatalıysa varsayılan kullanılır.
 """
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
@@ -88,6 +88,11 @@ class Settings:
     llm_url: str
     llm_model: str
     llm_think: str
+    llm_provider: str
+    llm_allow_remote: bool
+    llm_daily_budget: float
+    llm_api_key: str = field(repr=False)   # ekrana ya da kayda yazılmasın
+    log_dir: Path
 
     MIN_DWELL = 0.5
     MAX_DWELL = 4.0
@@ -127,5 +132,10 @@ def load_settings() -> Settings:
         llm_enabled=_read_bool("LLM_ENABLED", True),
         llm_url=os.environ.get(ENV_PREFIX + "LLM_URL") or "http://127.0.0.1:11434",
         llm_model=os.environ.get(ENV_PREFIX + "LLM_MODEL") or "gpt-oss:20b",
-        llm_think=_read_choice("LLM_THINK", "medium", ("low", "medium", "high", "off")),
+        llm_think=_read_choice("LLM_THINK", "low", ("low", "medium", "high", "off")),
+        llm_provider=_read_choice("LLM_PROVIDER", "ollama", ("ollama", "openai")),
+        llm_allow_remote=_read_bool("LLM_ALLOW_REMOTE", False),
+        llm_daily_budget=_read_float("LLM_DAILY_BUDGET_USD", 0.5, 0.0, 100.0),
+        llm_api_key=os.environ.get(ENV_PREFIX + "LLM_API_KEY") or "",
+        log_dir=BASE_DIR / "izler",
     )

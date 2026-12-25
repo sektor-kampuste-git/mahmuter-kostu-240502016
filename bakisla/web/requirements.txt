@@ -1,0 +1,4 @@
+# Yalnızca tarayıcı sayfası için. Kamera ve Pygame gerekmez.
+streamlit>=1.40
+pydantic>=2.7
+pymupdf>=1.23

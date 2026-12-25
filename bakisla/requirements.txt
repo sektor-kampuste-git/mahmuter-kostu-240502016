@@ -7,3 +7,5 @@ numpy>=1.24
 pygame>=2.5
 # Nota Çevirici modunda PDF açmak için
 pymupdf>=1.23
+# Okuma Asistanı: açıklamalardaki kuralları denetleyen şema (core/explanation.py)
+pydantic>=2.7

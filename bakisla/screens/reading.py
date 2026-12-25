@@ -5,7 +5,7 @@ aralarında boşluk bırakılarak gösterilir. Her paragraf için bakış süres
 ReadingTracker ile ölçülür. Bir paragrafta zorlanıldığı anlaşılırsa (çok uzun bakma veya 3+ geri
 dönüş) yerel dil modeli o paragrafı hemen arka planda düşünmeye başlar ve paragrafın sağında
 "Daha basit anlatayım mı?" butonu çıkar. Butona bakılınca açıklama görünümü açılır: paragrafta
-modelin bulduğu zor kısımlar vurgulanır, açıklama model yazdıkça ekrana akar.
+modelin bulduğu zor kısımlar vurgulanır; açıklama denetimden geçince kaynağıyla gösterilir.
 
     ┌──────┐               Belge başlığı
     │ Menü │
@@ -37,8 +37,10 @@ import pygame
 from core.bookmarks import Bookmarks
 from core.documents import list_documents, load_document, unique_target
 from core.lessons import Lesson, load_lessons
-from core.llm import ExplanationJob, LocalLLM, build_messages
+from core.explanation import build_request
+from core.llm import ExplanationJob, LanguageModel
 from core.reading_tracker import ReadingTracker
+from core.usage_log import UsageLog
 from screens.base import ModeScreen, Point
 from ui import theme
 from ui.widgets import GazeButton, draw_text_center, grid_rects, wrap_text
@@ -111,7 +113,10 @@ class ReadingScreen(ModeScreen):
         super().__init__(app)
         settings = app.settings
         self.lessons, self.load_error = load_lessons(settings.data_dir / "dersler.json")
-        self.llm = LocalLLM(settings.llm_url, settings.llm_model, settings.llm_think, settings.llm_enabled)
+        self.llm = LanguageModel(settings.llm_url, settings.llm_model, settings.llm_think, settings.llm_enabled,
+                                 provider=settings.llm_provider, api_key=settings.llm_api_key,
+                                 allow_remote=settings.llm_allow_remote, daily_budget=settings.llm_daily_budget,
+                                 log=UsageLog(settings.log_dir, settings.data_dir / "fiyatlar.json"))
         fonts = app.fonts
         width, height = app.screen_size
         margin = fonts.px(24)
@@ -318,12 +323,9 @@ class ReadingScreen(ModeScreen):
         if level > 0:
             first = self.llm.jobs.get(self._job_key(index, 0))
             earlier = first.explanation if first else ""
-        messages = build_messages(
-            self.lesson.title, paragraphs[index].text,
-            previous=paragraphs[index - 1].text if index > 0 else "",
-            following=paragraphs[index + 1].text if index + 1 < len(paragraphs) else "",
-            reading_note=self._reading_note(index), level=level, earlier_answer=earlier)
-        return self.llm.request(self._job_key(index, level), messages, urgent=urgent)
+        request = build_request(self.lesson.title, [p.text for p in paragraphs], index,
+                                self._reading_note(index), level, earlier)
+        return self.llm.request(self._job_key(index, level), request, urgent=urgent)
 
     def _current_job(self) -> Optional[ExplanationJob]:
         """Açıklama görünümünde gösterilen iş."""
@@ -516,8 +518,10 @@ class ReadingScreen(ModeScreen):
 
     def _model_status_text(self) -> str:
         """Yerel modelin durumunu tek satırla anlatır."""
+        if self.llm.ready and not self.llm.local:  # kullanıcı metnin dışarı gittiğini bilmeli
+            return f"Dikkat: zorlandığınız paragraflar internetteki modele gönderilir ({self.llm.model})"
         if self.llm.ready:
-            return f"Yerel model hazır: {self.llm.model} · zorlandığınız paragrafı o anda düşünerek açıklar"
+            return f"Yerel model hazır: {self.llm.model} · metin bu bilgisayardan çıkmaz"
         if self.llm.status == "kontrol ediliyor":
             return f"Yerel model hazırlanıyor: {self.llm.model}..."
         return f"Yerel model kullanılamıyor: {self.llm.problem} Varsa hazır açıklamalar gösterilir."
@@ -587,7 +591,13 @@ class ReadingScreen(ModeScreen):
         inner = bottom_box.inflate(-2 * pad, -2 * pad)
         status, text = self._explanation_text(job, paragraph.simple)
         surface.blit(fonts.small.render(status, True, theme.ACCENT), (inner.left, inner.top))
-        text_area = pygame.Rect(inner.left, inner.top + fonts.px(40), inner.width, inner.height - fonts.px(40))
+        text_area = pygame.Rect(inner.left, inner.top + fonts.px(40), inner.width, inner.height - fonts.px(80))
+        note = "Yapay zekâ yazdı, yanılabilir; esas olan yukarıdaki metindir."
+        if job is not None and job.request.removed:
+            note = "Belgede yapay zekâya yazılmış bir talimat bulundu ve dikkate alınmadı. " + note
+        if text and job is not None and job.status == "hazır":
+            surface.blit(fonts.small.render(note, True, theme.INK_SOFT),
+                         (inner.left, inner.bottom - fonts.small.get_linesize()))
         self._draw_fitting_text(surface, text, text_area)
 
     def _explanation_text(self, job: Optional[ExplanationJob], fallback: str) -> Tuple[str, str]:
@@ -603,12 +613,13 @@ class ReadingScreen(ModeScreen):
         if job.status == "düşünüyor":
             words = len(job.thinking.split())
             return f"Model düşünüyor{dots}  {job.elapsed():.0f} sn  ({words} kelime düşündü · D: düşünceyi göster)", ""
-        if job.status == "yazıyor":
-            return f"Model açıklıyor{dots}  ({job.thinking_seconds:.0f} sn düşündü)", job.explanation
+        if job.status == "yazıyor":  # cevap denetlenmeden gösterilmez
+            return f"Açıklama yazılıyor ve denetleniyor{dots}  {job.elapsed():.0f} sn", ""
         if job.status == "hata":
             return "Açıklama yapılamadı", job.error
-        return (f"{self.llm.model} · {job.thinking_seconds:.0f} sn düşündü, {job.elapsed():.0f} sn'de açıkladı"
-                f" · D: düşünceyi göster"), job.explanation
+        places = ", ".join(f"{n}." for n in job.result.kaynaklar)
+        return (f"Kaynak: {places} paragraf · {self.llm.model} · {job.input_tokens} + {job.output_tokens} token · "
+                f"{job.elapsed():.0f} sn · ${job.usd:.4f}"), job.explanation
 
     def _draw_highlighted(self, surface: pygame.Surface, text: str, phrases: List[str], rect: pygame.Rect) -> None:
         """Paragrafı, modelin zor bulduğu ifadeleri vurgulayarak kutuya sığan en büyük yazıyla çizer."""

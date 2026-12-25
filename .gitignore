@@ -2,6 +2,7 @@
 __pycache__/
 *.py[cod]
 .venv/
+.venv-web/
 venv/
 env/
 
@@ -34,3 +35,9 @@ bakisla/okuma_yerleri.json
 
 # Konuşma Panosu: kişisel cümleler
 bakisla/data/cumlelerim.json
+
+# Okuma Asistanı: model çağrılarının kaydı (token, süre, maliyet)
+bakisla/izler/
+
+# Tarayıcı sayfasının gizli ayarları
+bakisla/web/.streamlit/secrets.toml

@@ -58,17 +58,21 @@ bakisla/
 │   ├── reading_tracker.py  Paragraf bazında bakış süresi ve geri dönüş sayımı
 │   ├── bookmarks.py      Metinlerde kalınan yeri hatırlama
 │   ├── documents.py      Kullanıcı belgesini (TXT, MD, PDF) okuma ve paragraflara bölme
-│   ├── llm.py            Yerel dil modeliyle (Ollama) zorlanılan paragrafı açıklama
+│   ├── llm.py            Dil modeline bağlanma (Ollama ya da OpenAI uyumlu servis), iş kuyruğu
+│   ├── explanation.py    Açıklamanın şeması, denetim kuralları ve modele giden istek
+│   ├── search.py         Belgede ilgili paragrafları bulma (BM25)
+│   ├── usage_log.py      Token, süre ve maliyet kaydı
 │   └── validation.py     Doğruluk testi: protokol, rastgele hedefler, kayıt biçimi
 ├── ui/                   Çizimle ilgili parçalar
 │   ├── theme.py          Renkler ve yazı tipleri
 │   ├── widgets.py        Bakarak seçilen buton, ilerleme halkası, imleç, uyarı, duruş göstergesi
 │   ├── icons.py          Menüdeki çizgi ikonlar (tencere, nota, kitap, dişli...)
+│   ├── demos.py          Kalibrasyon anlatımındaki canlandırmalar
 │   └── sound.py          Zamanlayıcı bitince çalan uyarı sesi
 ├── screens/              Her ekran ayrı dosyada
 │   ├── base.py           Ortak Screen ve ModeScreen ("Menü" butonu) sınıfları
-│   ├── intro.py          Açılış: kamera önizlemesi ve talimatlar
-│   ├── calibration.py    9 noktalı kalibrasyon + 4 kontrol noktası
+│   ├── intro.py          Açılış: kamera önizlemesi ve oturuş talimatları
+│   ├── calibration.py    Adım adım anlatımlı kalibrasyon: 9 nokta + baş hareketi + 4 kontrol noktası
 │   ├── menu.py           Ana menü
 │   ├── recipe.py         Mod 1: Tarif Asistanı
 │   ├── sheet_music.py    Mod 2: Nota Sayfası Çevirici
@@ -84,9 +88,12 @@ bakisla/
 │   ├── cumleler.json     Konuşma Panosu'nun hazır cümleleri (6 konu, 36 cümle)
 │   ├── belgeler/         Okuma Asistanı'na yüklenen belgeler (örnek: Dolaşım Sistemi)
 │   └── notalar/          Örnek nota sayfaları (3 sayfa PNG)
+├── web/                  Okuma Asistanı'nın tarayıcıda açılan sayfası (Streamlit)
 ├── tools/
+│   ├── okuma_eval.py         Okuma Asistanı'nın ölçümü (34 vaka)
 │   ├── ornek_nota_uret.py    Örnek nota sayfalarını üreten araç
 │   └── kalibrasyon_analiz.py Kalibrasyon ve doğruluk testi kayıtlarını analiz eder
+├── evals/                Ölçüm vakaları ve üç ölçümün sonuçları
 ├── tests/                Çekirdek mantığın birim testleri
 ├── models/
 │   └── face_landmarker.task   MediaPipe'ın hazır yüz/iris modeli
@@ -136,19 +143,26 @@ derslerde o açıklamalar gösterilir.
    `ollama serve`). Uygulama modeli kendisi bulur ve belleğe alır.
 
 Test edilen donanım: Intel i7-13650HX, 48 GB RAM, RTX 4050 (6 GB). Model 6 GB'a sığmadığı için
-bir kısmı işlemcide çalışır; bir açıklama 20-70 saniye sürer. Daha zayıf bir bilgisayarda
+bir kısmı işlemcide çalışır; süreler "Değerlendirme" bölümündedir. Daha zayıf bir bilgisayarda
 `.env` içinde `BAKISLA_LLM_MODEL` ile daha küçük bir model seçilebilir (düşünmeyen modeller
 için `BAKISLA_LLM_THINK=off`).
 
 ## Kullanım
 
-1. Açılışta kamera görüntünüz ve göz noktalarınız görünür. Yüzünüz 3 saniye
-   boyunca algılanınca kalibrasyon kendiliğinden başlar (beklemek istemezseniz Boşluk).
-2. Ekranda sırayla 9 nokta çıkar; başınızı mümkün olduğunca sabit tutup her noktaya bakın.
-   Sonra ortadaki noktaya bakarken başınızı önce sağa-sola, sonra yukarı-aşağı yavaşça çevirin:
-   noktanın yanındaki çizgi başınızın yönünü gösterir, iki uçtaki halkaya ulaşınca bölüm biter
-   (fazla çevirmenize gerek yok, ~10°). En son 4 kontrol noktası gelir. Toplam ~40-45 saniye;
-   göz kırpmanız sorun değil. Baş hareketi bölümü, başınızı çevirdiğinizde imlecin kaymamasını sağlar.
+1. Açılışta kamera görüntünüz ve göz noktalarınız görünür. Yerinizi ayarlayın; hazır olunca
+   Boşluk'a basın ya da ses duyana kadar (2 saniye) gözlerinizi kapatın. Siz söylemeden hiçbir şey başlamaz.
+2. Kalibrasyon 4 adımdır. **Her adımdan önce** ne yapacağınız yazıyla ve küçük bir canlandırmayla
+   anlatılır; hazır olduğunuzu yine aynı şekilde bildirirsiniz, noktanın yanında 3-2-1 sayılır ve adım başlar:
+   1. **Noktayı gözünüzle izleyin:** 9 nokta sırayla çıkar, başınız sabit kalır.
+   2. **Başınızı sağa ve sola çevirin:** gözünüz ortadaki noktada kalır.
+   3. **Başınızı kaldırın ve eğin:** gözünüz yine noktadadır.
+   4. **4 kontrol noktası:** programın ne kadar doğru tahmin ettiği ölçülür.
+
+   Baş hareketinde noktanın yanındaki çizgi başınızın yönünü gösterir; iki halka da dolunca adım biter.
+   Az çevirmek yeter (~10°); çizginin kırmızı ucuna geçerseniz "Fazla oldu" uyarısı çıkar, biraz geri gelin. Bu adımlar, başınızı çevirdiğinizde imlecin kaymamasını sağlar. Ölçüm toplam 40-45 saniye
+   sürer, göz kırpmanız sorun değil. Anlatımları zaten biliyorsanız `A` ile atlayabilirsiniz.
+
+   ![Kalibrasyonun ikinci adımının anlatımı](docs/ekran_kalibrasyon_anlatimi.png)
 3. Sonuç ekranında ortalama sapma ve kontrol noktalarında nereye bakıldığı (halka) ile
    programın tahmini (dolu nokta) gösterilir. Boşluk ile beklemeden devam edebilirsiniz.
 4. Ardından ana menü açılır. Yeşil daire baktığınız yeri gösterir.
@@ -168,7 +182,8 @@ için `BAKISLA_LLM_THINK=off`).
 | `B` | Göz molası |
 | `T` | Fare modu: bakış yerine fare imleci kullanılır (kamerasız test için) |
 | `V` | Doğruluk testi (kalibrasyondan sonra; aşağıya bakın) |
-| `Boşluk` | Açılış ekranında kalibrasyonu hemen başlat |
+| `Boşluk` | Açılışta ve kalibrasyon anlatımlarında "hazırım" |
+| `A` | Kalibrasyonda kalan anlatımları atla |
 
 ### Gözleri kapatarak kontrol
 
@@ -306,9 +321,10 @@ Do majör alıştırmalarıdır.
    butonun altında "model düşünüyor..." ve sonra "açıklama hazır" yazar. Butona bakınca
    açıklama görünümü açılır:
    - Üstte paragraf durur; modelin zor bulunabilecek bulduğu kısımların altı çizilir.
-   - Altta modelin açıklaması, model yazdıkça akar.
+   - Altta modelin açıklaması durur. Açıklama önce kodla denetlenir, geçerse gösterilir; üstünde dayandığı
+     paragraflar, token, süre ve maliyet yazar.
    - **D** tuşu modelin düşüncesini gösterir (sunumda modelin nasıl düşündüğünü göstermek için).
-   - **Daha da basit** (sol alt) aynı paragrafı çok daha basit, bir benzetmeyle yeniden anlattırır.
+   - **Daha da basit** (sol alt) aynı paragrafı daha kısa ve daha basit cümlelerle yeniden anlattırır.
    - **Metne dön** (sağ alt) okumaya geri döndürür.
 
    Model çalışmıyorsa ve ders için hazır bir basit anlatım varsa o gösterilir.
@@ -326,6 +342,18 @@ Do majör alıştırmalarıdır.
 **Beklenen okuma süresi** kelime sayısından hesaplanır: dakikada 180 kelime varsayılır
 (`BAKISLA_READING_WPM`). 45 kelimelik bir paragraf için beklenen süre 15 saniye,
 yardımın çıkacağı süre 30 saniyedir. Çok kısa paragraflarda yardım 8 saniyeden önce çıkmaz.
+
+### Tarayıcı sayfası
+
+Okuma Asistanı'nın açıklama bölümü tarayıcıda da açılır. Aynı `core/` kodunu kullanır; kamera yoktur, paragrafı siz seçersiniz.
+
+```powershell
+py -3.12 -m venv .venv-web
+.venv-web\Scripts\python -m pip install -r web/requirements.txt
+.venv-web\Scripts\python -m streamlit run web/app.py
+```
+
+Yayınlama adımları: [docs/yayinlama.md](docs/yayinlama.md)
 
 ### Kendi metninizi eklemek
 
@@ -445,8 +473,12 @@ Ayarlar ortam değişkenlerinden okunur. En kolay yol `.env.example` dosyasını
 | `BAKISLA_DOCS_DIR` | `data/belgeler` | Okuma Asistanı belgelerinin klasörü |
 | `BAKISLA_LLM_ENABLED` | `1` | `0` yapılırsa yerel dil modeli kullanılmaz |
 | `BAKISLA_LLM_MODEL` | `gpt-oss:20b` | Ollama'daki model adı |
-| `BAKISLA_LLM_THINK` | `medium` | Düşünme düzeyi: `low`, `medium`, `high`, `off` |
-| `BAKISLA_LLM_URL` | `http://127.0.0.1:11434` | Ollama adresi; güvenlik için yalnızca bu bilgisayar kabul edilir |
+| `BAKISLA_LLM_THINK` | `low` | Düşünme düzeyi: `low`, `medium`, `high`, `off` |
+| `BAKISLA_LLM_URL` | `http://127.0.0.1:11434` | Model servisinin adresi |
+| `BAKISLA_LLM_PROVIDER` | `ollama` | `ollama` ya da `openai` (OpenAI uyumlu herhangi bir servis) |
+| `BAKISLA_LLM_ALLOW_REMOTE` | `0` | `1` yapılmadıkça internetteki bir model kullanılmaz |
+| `BAKISLA_LLM_API_KEY` | boş | İnternetteki servisin anahtarı; yalnızca `.env` dosyasına yazılır |
+| `BAKISLA_LLM_DAILY_BUDGET_USD` | `0.50` | Günlük harcama sınırı |
 | `BAKISLA_SMOOTHING` | `0.25` | Yumuşatma katsayısı; küçük değer daha sakin imleç |
 | `BAKISLA_FULLSCREEN` | `1` | `0` yapılırsa pencere modunda açılır |
 | `BAKISLA_CALIBRATION_HISTORY` | `0` | Yeni kalibrasyona katılacak önceki kalibrasyon sayısı (deneysel) |
