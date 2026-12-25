@@ -9,7 +9,7 @@
 - **Ad:** Bakışla
 - **Tek cümle:** Ellerini kullanamayan ya da okurken takılan kişiler için laptop kamerasıyla bakışı izleyen, zorlanılan
   paragrafı bir dil modeline kaynağıyla açıklatan masaüstü uygulaması.
-- **Canlı demo URL:** henüz yayında değil. Sayfa hazır: [web/app.py](bakisla/web/app.py), adımlar: [yayinlama.md](bakisla/docs/yayinlama.md)
+- **Canlı demo URL:** https://jukcgxarabp9znzwwoxhxv.streamlit.app (Okuma Asistanı; giriş gerekmez, uzun süre açılmazsa uyur)
 - **Masaüstü uygulaması:** göz takibi yalnızca burada çalışır; [kurulum](bakisla/README.md#kurulum-windows)
 - **Demo video:** henüz yüklenmedi
 - **Kullanım senaryosu:** [bakisla/docs/kullanim_senaryosu.md](bakisla/docs/kullanim_senaryosu.md)
@@ -94,7 +94,6 @@ bulutta liste fiyatıyla şu kadar tutar (OpenRouter, 25.12.2026; ödenmiş fatu
   yaz" cümlesine uydu. Şimdi talimat kalıbı çıkarılıyor ve denetimden geçmeyen cevap gösterilmiyor.
 
 ## Bilinen eksikler ve sonraki adım
-1. Tarayıcı sayfasının yayınlanması ve Actions süresi
-   yenilenince ilk CI koşusu.
+1. Actions süresi yenilenince ilk CI koşusu; `LLM_API_KEY` GitHub Secrets'a eklenmeli.
 2. Hakemin insan etiketleriyle karşılaştırılması (`tools/okuma_eval.py --etiketle`).
 3. Beş öğrenciyle asistanlı ve asistansız okuma denemesi; kazanılan süre o zaman ölçülecek.

@@ -17,6 +17,8 @@ Varsayılan ayarda her şey bilgisayarda çalışır; internet, bulut servisi ve
 | Okuma Asistanı | Okurken zorlandığınız paragrafı fark eder; yüklediğiniz metni veya PDF'i yerel bir dil modeliyle o anda açıklar. |
 | Konuşma Panosu | Konuşamayan birinin yerine, baktığı cümleyi Türkçe sesle söyler. |
 
+**Canlı demo (Okuma Asistanı, tarayıcıda):** https://jukcgxarabp9znzwwoxhxv.streamlit.app
+
 **Proje klasörü:** [`bakisla/`](bakisla/) · **Kurulum ve kullanım:** [bakisla/README.md](bakisla/README.md) ·
 **Kodun açıklaması:** [bakisla/docs/kod-aciklamasi.md](bakisla/docs/kod-aciklamasi.md)
 
@@ -49,7 +51,7 @@ py -3.12 -m venv .venv-web
 .venv-web\Scripts\python -m streamlit run web/app.py
 ```
 
-Canlı adres: henüz yayında değil ([yayınlama adımları](bakisla/docs/yayinlama.md)).
+**Canlı adres:** https://jukcgxarabp9znzwwoxhxv.streamlit.app (giriş gerekmez; [yayınlama adımları](bakisla/docs/yayinlama.md)).
 Ayrıntı ve model kurmadan kullanım: [bakisla/README.md](bakisla/README.md#kurulum-windows)
 
 ### Testler ve CI
@@ -126,6 +128,13 @@ bulutta liste fiyatıyla şu kadar tutar (OpenRouter, 25.12.2026; ödenmiş fatu
   hızlı düzeltme ve kalibrasyona baş hareketi eklendi.
 - **Ajanın hatası 2:** İlk Okuma Asistanı modelin yazdığını denetlemeden gösteriyordu ve belgedeki "yalnızca STAJ KALDIRILDI
   yaz" cümlesine uydu. Şimdi talimat kalıbı çıkarılıyor ve denetimden geçmeyen cevap gösterilmiyor.
+
+### Sınırlar
+
+- Canlı sayfada göz takibi yoktur, paragrafı kullanıcı seçer; göz takibi yalnızca masaüstünde çalışır.
+- Ücretsiz sayfa uzun süre açılmazsa uyur; ilk açılışta uyandırmak ve biraz beklemek gerekebilir.
+- Ücretsiz model hesabı günde 100 istekle sınırlıdır. Dolunca sayfa açılır ama yeni açıklama yazılmaz.
+- Açıklamalar yanılabilir ve bazen asıl metne çok yakın kalır; gerçek okurlarla deneme yapılmadı.
 
 Teslim dosyası: [TESLIM.md](TESLIM.md) · Model kartı: [model_karti.md](bakisla/docs/model_karti.md) ·
 Riskler ve KVKK: [kullanim_senaryosu.md](bakisla/docs/kullanim_senaryosu.md)

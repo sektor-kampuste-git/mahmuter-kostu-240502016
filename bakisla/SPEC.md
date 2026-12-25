@@ -14,7 +14,7 @@ kaynağı belli bir açıklama göstermek.
 - [x] K4. Belgeye gizlenmiş bilinen talimat kalıpları modele gitmez ve kullanıcıya bildirilir.
 - [x] K5. Sağlayıcı yalnızca `.env` ile değişir. İnternetteki model açıkça izin verilmeden kullanılmaz.
 - [x] K9. Açıklama bölümü aynı kodla tarayıcıda da açılır (`web/app.py`).
-- [ ] K10. Tarayıcı sayfası herkese açık bir adreste yayındadır (yayınlanmayı bekliyor).
+- [x] K10. Tarayıcı sayfası herkese açık bir adreste yayındadır (https://jukcgxarabp9znzwwoxhxv.streamlit.app).
 - [x] K6. Aynı kod en az bir bulut sağlayıcısıyla da ölçülür (Groq, 26/34).
 - [ ] K7. Testler ve ölçüm GitHub Actions'ta yeşildir (gönderim bekliyor).
 - [ ] K8. Hakem model insan etiketleriyle karşılaştırılır (`tools/okuma_eval.py --etiketle`).
