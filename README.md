@@ -191,17 +191,12 @@ Riskler ve KVKK: [kullanim_senaryosu.md](bakisla/docs/kullanim_senaryosu.md)
 
 ## Repo düzeni
 
-Sektör Kampüste programı kapsamında yaptığım projeler ve haftalık çalışmalar.
+Sektör Kampüste programı kapsamında yaptığım projeler.
 Her proje kendi klasöründe, kendi README dosyasıyla birlikte duruyor.
 
 ```
 mahmuter-kostu-240502016/
 ├── README.md        Bu dosya: genel bakış
 ├── TESLIM.md        Final projesi teslim dosyası
-├── bakisla/         Bakışla: göz kontrollü masaüstü uygulaması (kendi README'si içinde)
-└── weekXX/          Haftalık lab çalışmaları (eklendikçe)
+└── bakisla/         Bakışla: göz kontrollü masaüstü uygulaması (kendi README'si içinde)
 ```
-
-## Haftalık çalışmalar
-
-Henüz eklenmedi. Lab çalışmaları `weekXX/` klasörlerine eklenecek.
