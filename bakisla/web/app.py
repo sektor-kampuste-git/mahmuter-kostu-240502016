@@ -141,6 +141,7 @@ if lesson is None:
         state.file = upload.file_id
         answers.clear()
     lesson = read_upload(upload.name, upload.getvalue())
+    st.caption(lesson.subtitle)  # belge uzunsa yalnızca ilk paragrafların alındığını da yazar
 
 for index, paragraph in enumerate(lesson.paragraphs):
     st.divider()

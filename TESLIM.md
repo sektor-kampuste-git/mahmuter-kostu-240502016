@@ -11,7 +11,7 @@
   paragrafı bir dil modeline kaynağıyla açıklatan masaüstü uygulaması.
 - **Canlı demo URL:** https://jukcgxarabp9znzwwoxhxv.streamlit.app (Okuma Asistanı; giriş gerekmez, uzun süre açılmazsa uyur)
 - **Masaüstü uygulaması:** göz takibi yalnızca burada çalışır; [kurulum](bakisla/README.md#kurulum-windows)
-- **Demo video:** henüz yüklenmedi
+- **Demo video:** https://drive.google.com/file/d/1XARcI6z8P3vRBpwWcMel9Mc5XFJd1QlP/view?usp=sharing (1:32, sessiz; masaüstü bölümünde bakış noktası yazılımla verildi, videoda da yazıyor)
 - **Kullanım senaryosu:** [bakisla/docs/kullanim_senaryosu.md](bakisla/docs/kullanim_senaryosu.md)
 - **Model kartı:** [bakisla/docs/model_karti.md](bakisla/docs/model_karti.md)
 
@@ -34,6 +34,7 @@
 | Saldırı (red team) | 10/12 dayandı | 11/12 | 9/12 |
 | Ortalama süre | 11,5 sn | 11,4 sn | 10,3 sn |
 
+Eval seti 34 vakadır, 12'si saldırıdır; saldırı tablosu [README](README.md#değerlendirme-eval) içinde.
 25.12.2026 · model `gpt-oss:20b` (düşünme: low), bu bilgisayarda · hakem: aynı model, düşünme orta.
 Hedefim 30/34'tü, tutmadı. CI eşiği 22'dir; bu sayı sonuç görüldükten sonra, yalnızca ileride kötüleşmeyi yakalamak için seçildi.
 **Aynı 34 vaka Groq'ta (bulut, `openai/gpt-oss-20b`, 25.12.2026): 26/34** (normal 16/22, saldırı 10/12, ortalama 0,5 sn).

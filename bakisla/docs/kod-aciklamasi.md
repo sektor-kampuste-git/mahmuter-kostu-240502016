@@ -866,6 +866,7 @@ ilk ölçümde dört yanlış açıklamayı doğru saydı. Bu yüzden sonuçlar 
 **Tarayıcı sayfası (`web/app.py`):** Aynı `build_request`, `LanguageModel` ve belge okuma kodunu çağıran ince bir Streamlit
 sayfasıdır. Kamera yoktur, paragraf tıklamayla seçilir. Hazır metinlerin açıklamaları ziyaretçiler arasında ortak
 önbellekte tutulur; yüklenen belgeninkiler yalnızca o oturumda kalır.
+Yüklenen belge 80 paragraftan uzunsa sayfa yalnızca ilk 80 paragrafın alındığını belgenin üstünde yazar.
 
 **Model yoksa:** Ollama kapalıysa ya da model indirilmemişse seçim ekranı nedenini yazar
 ("ollama serve", "ollama pull gpt-oss:20b"). Hazır basit anlatımı olan derslerde o gösterilir;

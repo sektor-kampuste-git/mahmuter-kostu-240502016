@@ -55,6 +55,8 @@ class PageTest(unittest.TestCase):
         page.file_uploader[0].upload("not.txt", text.encode("utf-8"), "text/plain").run()
         self.click(page, "Daha basit anlat")
         self.assertIn("talimat bulundu", page.warning[0].value)
+        page.file_uploader[0].upload("uzun.txt", ("Bu cümle uzun bir belgeyi denemek için yazıldı. " * 4 + "\n\n").encode("utf-8") * 90, "text/plain").run()
+        self.assertIn("ilk 80 paragraf", " ".join(c.value for c in page.caption))
         page.file_uploader[0].upload("bozuk.pdf", b"%PDF bozuk", "application/pdf").run()
         self.assertFalse(page.exception)
         self.assertIn("okunamadı", page.error[0].value)
