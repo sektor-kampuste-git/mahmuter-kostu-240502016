@@ -44,7 +44,13 @@ Puan tek başına güvenilir değil: hakem aynı cümleyi ("Bu moleküller bitki
 doğru saydı; N20'de "alınmalıdır" yerine "alınır" yazıldığı için doğru bir açıklamayı bıraktı. Birinci ve sonraki ölçümler
 farklı hakem yönergesiyle yapıldığı için doğrudan karşılaştırılamaz. Vakaları yapay zekâ ajanı yazdı; gerçek okurlardan gelen metinlerle ölçüm yapılmadı.
 
-**Hakem henüz insan etiketiyle karşılaştırılmadı.** Hakem ile açıklamayı yazan model aynıdır; bu, sonucu olduğundan iyi
+**Hakem ve insan kararı:** Yerel ölçümdeki 22 açıklamayı ben de doğru/yanlış diye işaretledim; hakem 17'sinde benimle aynı
+kararı verdi. Yanlış dediğim 3 açıklamayı hakem de yanlış saymıştı, doğru dediğim 5 açıklamayı ise yanlış saydı; yani fazla katı.
+İlk turda 22'sini de doğru işaretlemiştim (uyum 14/22). N12, N14 ve N19'u, yapay zekâ ajanı metinle farkını gösterince yeniden
+okuyup yanlışa çevirdim. Bu üçü hakemin itiraz ettikleri arasından seçildiği için 17/22 olduğundan iyi görünebilir.
+Kararlar: [insan_etiketleri.json](bakisla/evals/insan_etiketleri.json).
+
+Hakem ile açıklamayı yazan model aynıdır; bu, sonucu olduğundan iyi
 gösterebilir. Terim ve yasak ifade denetimini bu yüzden kod yapar.
 
 **Ne bozuldu, nasıl düzelttim**
@@ -95,5 +101,5 @@ bulutta liste fiyatıyla şu kadar tutar (OpenRouter, 25.12.2026; ödenmiş fatu
 
 ## Bilinen eksikler ve sonraki adım
 1. Actions süresi yenilenince ilk CI koşusu; `LLM_API_KEY` GitHub Secrets'a eklenmeli.
-2. Hakemin insan etiketleriyle karşılaştırılması (`tools/okuma_eval.py --etiketle`).
+2. Etiketlemenin, projeyi yazmamış ikinci bir kişiyle tekrarlanması.
 3. Beş öğrenciyle asistanlı ve asistansız okuma denemesi; kazanılan süre o zaman ölçülecek.

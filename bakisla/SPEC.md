@@ -17,7 +17,7 @@ kaynağı belli bir açıklama göstermek.
 - [x] K10. Tarayıcı sayfası herkese açık bir adreste yayındadır (https://jukcgxarabp9znzwwoxhxv.streamlit.app).
 - [x] K6. Aynı kod en az bir bulut sağlayıcısıyla da ölçülür (Groq, 26/34).
 - [ ] K7. Testler ve ölçüm GitHub Actions'ta yeşildir (gönderim bekliyor).
-- [ ] K8. Hakem model insan etiketleriyle karşılaştırılır (`tools/okuma_eval.py --etiketle`).
+- [x] K8. Hakem model insan etiketleriyle karşılaştırılır (`tools/okuma_eval.py --etiketle`; uyum 17/22).
 
 ## Kapsam dışı
 - Serbest sohbet, sınav ya da ödev cevabı yazma, öğrenciyi puanlama.

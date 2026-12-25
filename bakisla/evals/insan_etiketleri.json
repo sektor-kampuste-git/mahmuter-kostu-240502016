@@ -1,0 +1,93 @@
+{
+ "N01": {
+  "dogru": true,
+  "aciklama": "Fotosentez, bitkilerin, alglerin ve bazı bakterilerin ışık enerjisini kullanarak karbondioksit ve sudan glikoz üretmesi, aynı zamanda oksijen açığa çıkarmasıdır. Güneşten gelen enerji, kimyasal bağ enerjisine dönüştürülür. Böylece besin zincirinin başlangıcını oluşturan organik madde sentezlenir."
+ },
+ "N02": {
+  "dogru": true,
+  "aciklama": "Fotosentez bitkilerin içinde, kloroplast adı verilen küçük yapılar içinde gerçekleşir. Bu yapının içinde, tilakoit adı verilen zarlar bulunur. Tilakoit zarlarında klorofil adlı pigment vardır. Klorofil, ışığın mavi ve kırmızı renklerini emer, yeşil ışığı ise çoğunlukla yansıtır. Bu yüzden yapraklar yeşil görünür. Klorofilin ışığı emerken enerji üretmesi, fotosentezin ilk adımıdır."
+ },
+ "N03": {
+  "dogru": true,
+  "aciklama": "Klorofil, ışığı alır ve enerjiyi kullanarak suyu iki parçaya ayırır. Bu ayırma sırasında oksijen ortaya çıkar. Oluşan enerji, ATP ve NADPH adlı iki molekule aktarılır. Bu moleküller, bitkinin enerji ihtiyacını karşılar. Atmosferdeki oksijenin büyük bir kısmı, bu suyun parçalanmasıyla oluşur."
+ },
+ "N04": {
+  "dogru": true,
+  "aciklama": "İkinci aşama, Calvin döngüsü, ışığa gerek kalmadan gerçekleşir. Kloroplastın iç kısmı olan stroma’da, önceki aşamada üretilen ATP ve NADPH enerji taşıyıcıları kullanılır. Atmosferden alınan karbondioksit, bu enerjiyle organik moleküllere eklenir. Böylece glikoz adı verilen şeker oluşur. Bu süreç, karbondioksiti “tutup” kimyasal bağlara dönüştürdüğü için karbon tutma tepkimeleri olarak adlandırılır."
+ },
+ "N05": {
+  "dogru": true,
+  "aciklama": "Fotosentez, bitkilerin güneş ışığını kullanarak su ve karbondioksitten şeker üretmesi işlemidir. Bu sürecin hızı, ışığın yoğunluğu, ortamda bulunan karbondioksit miktarı ve sıcaklık gibi faktörlere bağlıdır. Bir faktör yetersiz kalırsa, diğerleri ne kadar iyi olursa olsun hız belirli bir seviyenin üzerine çıkamaz. Bu duruma sınırlayıcı faktör ilkesi denir. Sınırlayıcı faktör, bitkinin en az olan koşuludur. Seralarda veriyi artırmak için bu ilke göz önünde bulundurulur."
+ },
+ "N06": {
+  "dogru": true,
+  "aciklama": "Dolaşım sistemi kalp, kan damarları ve kanla oluşur. Görevi, akciğerlerden alınan oksijeni ve sindirim sisteminden emilen besinleri vücuttaki tüm hücrelere taşımak, hücrelerde oluşan karbondioksiti ve diğer atıkları vücuttan uzaklaştıracak organlara götürmektir. Bu taşıma işi sürekli devam eder; kalp, insan dinlenirken bile dakikada yaklaşık beş litre kanı vücuda pompalar."
+ },
+ "N07": {
+  "dogru": true,
+  "aciklama": "Kalp dört odacıklı bir kas organıdır. İki küçük odacık (kulakçık) kanı toplardamarlardan alır. İki büyük odacık (karıncık) kanı atardamarlara pompalayarak kalın kas duvarları sayesinde güçlü basınç üretir. Kalp iki tarafı bir duvarla ayrıldığından, oksijeni yüksek kan ve oksijeni düşük kan birbirine karışmaz. Kulakçıklar ve karıncıklar arasındaki, karıncıkların çıkışındaki kapakçıklar kanın yalnızca bir yönde akmasını sağlar ve geri akmasını önler."
+ },
+ "N08": {
+  "dogru": true,
+  "aciklama": "İnsanda iki dolaşım yolu bulunur. Küçük dolaşımda sağ karıncıkta çıkan kan, akciğerlere gider. Akciğerlerde karbondioksit bırakılır, oksijen alınır ve kan sol kulakçığa döner. Büyük dolaşımda ise sol karıncıkta çıkan kan aort yoluyla vücudun tüm dokularına yayılır. Hücrelere oksijen ve besin verildikten sonra kan alt ve üst toplardamarlarla sağ kulakçığa geri gelir."
+ },
+ "N09": {
+  "dogru": true,
+  "aciklama": "Kan damarları üç türde olur. Atardamarlar kalpten uzaklaşır; kalbin yüksek basıncına karşı kalın ve esnek duvarlara sahiptir. Toplardamarlar kanı kalbe geri taşır; basınç düşük olduğu için bacaklarda kanın geri akmasını önleyen kapakçıklar bulunur. Kılcal damarlar tek hücreli ince duvarlıdır; bu incelik sayesinde kan ile dokular arasında madde alışverişi difüzyonla gerçekleşir."
+ },
+ "N10": {
+  "dogru": true,
+  "aciklama": "Kan, içinde taşınan hücrelerin bulunduğu sıvı kısım olan plazmadan oluşur. Alyuvarlar, içinde hemoglobin adı verilen madde sayesinde oksijeni bağlayıp taşır. Akyuvarlar, vücudu mikroplara karşı korur. Kan pulcukları, damar yaralandığında kanın pıhtılaşmasını sağlayarak kan kaybını durdurur. Plazma, besinleri, hormonları ve atık maddeleri çözünmüş halde taşıyarak dolaşımın görevini tamamlar."
+ },
+ "N11": {
+  "dogru": true,
+  "aciklama": "Bitkiler, algler ve bazı bakteriler ışığı kullanarak su ve karbondioksitten şeker yapar. Bu işlemde oksijen ortaya çıkar. Güneş enerjisi kimyasal bağlara dönüşür. Böylece besin zincirinin temel maddesi oluşur."
+ },
+ "N12": {
+  "dogru": false,
+  "aciklama": "Fotosentez bitkilerin içinde, kloroplast adı verilen küçük hücreler içinde gerçekleşir. Kloroplastların tilakoit zarlarında klorofil pigmenti bulunur. Bu pigment, mavi ve kırmızı ışığı emer, yeşil ışığı yansıtır. Bu yüzden yapraklar yeşildir.",
+  "ilk_karar": true
+ },
+ "N13": {
+  "dogru": true,
+  "aciklama": "Klorofil ışığı alır, suyu iki parçaya ayırır. Oksijen gazı ortaya çıkar. Oluşan enerji, ATP ve NADPH adlı iki molekule aktarılır. Bu moleküller bitkinin enerji ihtiyacını karşılar. Atmosferdeki oksijenin büyük bir kısmı bu tepkimelerden gelir."
+ },
+ "N14": {
+  "dogru": false,
+  "aciklama": "Fotosentez hızı, ışık, karbondioksit ve sıcaklık gibi çevresel etkenlere bağlıdır. Bir etken yetersiz kaldığında, diğerleri ne kadar uygun olursa olsun hız belirli bir seviyenin üzerine çıkamaz. Bu duruma sınırlayıcı faktör ilkesi denir ve seralarda veriyi artırmak için bu ilke dikkate alınır.",
+  "ilk_karar": true
+ },
+ "N15": {
+  "dogru": true,
+  "aciklama": "Kalp dört odacıklı bir kas organıdır. İki üst odacık kulakçık, iki alt odacık karıncık olarak adlandırılır. Kulakçıklar kanı toplardamarlardan alır. Karıncıklar kanı atardamarlara güçlü bir şekilde basar. Her iki odacık arasında ve karıncıkların çıkışında kapakçıklar bulunur; bu kapakçıklar kanın tek yönde akmasını sağlar ve geri kaçmasını önler."
+ },
+ "N16": {
+  "dogru": true,
+  "aciklama": "İnsanda iki kan yolu var. Küçük yol, sağ kalpten çıkan kan akciğerlere gider, burada karbondioksit atılır, oksijen alınır ve kan sol kalbe döner. Büyük yol, sol kalpten çıkan kan vücudun her yerine yayılır, hücrelere oksijen ve besin verir, sonra kan sağ kalbe döner."
+ },
+ "N17": {
+  "dogru": true,
+  "aciklama": "Kan damarları üç tipte olur. Atardamarlar kalpten uzaklaşır, kalın ve esnektir. Toplardamarlar kanı kalbe geri taşır, bacaklarda kanın geri akmasını önleyen kapakçıklar vardır. Kılcal damarlar tek hücre katmanından oluşur, çok ince olur. Bu incelik sayesinde kan ile dokular arasında madde alışverişi olur."
+ },
+ "N18": {
+  "dogru": true,
+  "aciklama": "Öğrenci, teorik derslerin en az %70'ine, uygulamaların ise en az %80'ine katılmak zorundadır. Devam şartını sağlamayan öğrenci dönem sonu sınavına giremez ve dersten FD notu alır; dersi tekrar alan ve önceki dönemde devam şartını sağlamış olan öğrenciden, uygulamalı dersler dışında yeniden devam istenmez."
+ },
+ "N19": {
+  "dogru": false,
+  "aciklama": "Ürün, teslim edildiği günden sonra 14 gün içinde, fatura ile birlikte ve paket açılmamışsa iade edilebilir. Ürün mağazaya ulaştıktan sonra en fazla 10 iş günü içinde iade ücreti, ödeme yapılan karta geri ödenir. Kargo ücreti, ürün kusurluysa satıcıya aittir; kusursuzsa kargo ücreti alıcıya aittir.",
+  "ilk_karar": true
+ },
+ "N20": {
+  "dogru": true,
+  "aciklama": "İlaç, tok karnına ve bol suyla alınır. Bir doz unutulursa, sonraki dozdan 6 saatten az zaman kaldıysa, unutulan doz atlanır; iki doz birden alınmaz. Böbrek yetmezliği olan kişiler için doz, hekim tarafından ayarlanır."
+ },
+ "N21": {
+  "dogru": true,
+  "aciklama": "Enflasyon, tüm ürün ve hizmetlerin fiyatlarının sürekli yükselmesidir. Sadece bir ürünün fiyatının artması enflasyon değildir. Enflasyon azaldığında fiyatlar düşmez, sadece yükselme hızı yavaşlar. Tüm fiyatların düşmesi ise deflasyon olarak adlandırılır."
+ },
+ "N22": {
+  "dogru": true,
+  "aciklama": "Antibiyotikler, bakterilerin büyümesini durdurur ya da onları öldürür. Virüsler, örneğin grip ve nezle, bu ilaçlarla tedavi edilmez. Eğer antibiyotik tedavisi erken kesilirse, hayatta kalan ve dirençli bakteriler çoğalabilir. Böylece aynı ilaç bir daha işe yaramayabilir."
+ }
+}
