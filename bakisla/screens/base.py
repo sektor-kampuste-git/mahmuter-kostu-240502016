@@ -57,6 +57,13 @@ class Screen:
                 return True
         return False
 
+    def on_eyes_closed(self) -> bool:
+        """Kullanıcı gözlerini 2 saniye kapattığında çağrılır.
+
+        Ekran bunu "hazırım, devam et" olarak kullandıysa True döner (sesli onay çalınır).
+        """
+        return False
+
     def handle_event(self, event: pygame.event.Event) -> None:
         """Genel kısayollar dışındaki klavye/fare olaylarını işler."""
 

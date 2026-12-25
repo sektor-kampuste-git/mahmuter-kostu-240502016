@@ -226,6 +226,8 @@ class App:
             allowed = self.current.allow_eye_gestures and not self.mouse_mode
             if gesture.kind == BLINK:
                 self.eye_health.add_blink()
+            elif gesture.kind == PAUSE and self.current.on_eyes_closed():
+                self.sound.play_cue()
             elif gesture.kind == PAUSE and allowed and mode != "kapalı":
                 self.toggle_pause()
                 self.sound.play_cue()

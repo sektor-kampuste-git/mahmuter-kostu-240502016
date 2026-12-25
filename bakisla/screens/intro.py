@@ -1,55 +1,48 @@
-"""Açılış ekranı: kamera önizlemesi, kısa talimatlar ve kalibrasyona geçiş."""
+"""Açılış ekranı: kamera önizlemesi, oturuş talimatları ve kalibrasyona geçiş.
 
-import math
-from typing import Optional
+Kalibrasyon kendiliğinden başlamaz. İlk sürümde yüz 3 saniye görününce başlıyordu; kullanıcı daha
+talimatları okurken kendini noktaların içinde buluyordu. Şimdi kullanıcı hazır olduğunu söyler:
+Boşluk tuşu ya da (elleri doluysa) gözlerini ses duyana kadar kapatmak.
+"""
 
 import pygame
 
 from core.eye_tracker import EyeTracker
-from screens.base import Point, Screen
+from screens.base import Screen
 from ui import theme
 from ui.widgets import draw_text_center, wrap_text
 
-COUNTDOWN_SECONDS = 3.0
+READY_HINT = "Hazır olunca Boşluk'a basın ya da ses duyana kadar (2 sn) gözlerinizi kapatın"
 
 INSTRUCTIONS = [
     "Ekrandan yaklaşık 50-70 cm uzakta, kameranın tam karşısında oturun.",
     "Yüzünüz önden aydınlansın; arkanızda pencere veya parlak lamba olmasın.",
-    "Kalibrasyonda beliren her noktaya başınızı oynatmadan, sadece gözünüzle bakın.",
+    "Soldaki görüntüde yüzünüzün tamamı ve göz noktalarınız görünsün.",
+    "Sonra 4 kısa adım var (yaklaşık 1 dakika). Her adım başlamadan önce ne yapacağınız anlatılır.",
 ]
 
 
 class IntroScreen(Screen):
-    """Yüz görününce geri sayım yapıp kalibrasyonu kendiliğinden başlatır."""
+    """Kullanıcı yerini ayarlayıp hazır olduğunu bildirince kalibrasyona geçer."""
 
     requires_gaze = False
     show_cursor = False
 
-    def __init__(self, app) -> None:
-        """Geri sayım sayacını hazırlar."""
-        super().__init__(app)
-        self._face_time = 0.0
-
-    def on_enter(self, **kwargs) -> None:
-        """Ekran açılınca geri sayımı sıfırlar."""
-        super().on_enter(**kwargs)
-        self._face_time = 0.0
-
     def handle_event(self, event: pygame.event.Event) -> None:
-        """Boşluk tuşu geri sayımı beklemeden kalibrasyonu başlatır."""
+        """Boşluk tuşuyla kalibrasyona geçilir."""
         if event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE:
-            if self.app.eye_tracker.status == EyeTracker.RUNNING:
-                self.app.start_calibration()
+            self._start()
 
-    def update(self, dt: float, gaze: Optional[Point]) -> None:
-        """Yüz kesintisiz görünüyorsa geri sayımı ilerletir."""
-        tracker_ok = self.app.eye_tracker.status == EyeTracker.RUNNING
-        if tracker_ok and self.app.face_visible:
-            self._face_time += dt
-            if self._face_time >= COUNTDOWN_SECONDS:
-                self.app.start_calibration()
-        else:
-            self._face_time = 0.0
+    def on_eyes_closed(self) -> bool:
+        """Gözleri kapatmak da Boşluk yerine geçer."""
+        return self._start()
+
+    def _start(self) -> bool:
+        """Yüz görünüyorsa kalibrasyonun ilk anlatımına geçer."""
+        if self.app.eye_tracker.status != EyeTracker.RUNNING or not self.app.face_visible:
+            return False
+        self.app.start_calibration()
+        return True
 
     def draw(self, surface: pygame.Surface) -> None:
         """Başlık, kamera önizlemesi, talimatlar ve durum yazısını çizer."""
@@ -115,8 +108,7 @@ class IntroScreen(Screen):
         elif not self.app.face_visible:
             text, color = "Yüzünüz görünmüyor. Kameranın karşısına geçin.", theme.WARNING
         else:
-            remaining = math.ceil(max(0.0, COUNTDOWN_SECONDS - self._face_time))
-            text, color = f"Yüzünüz algılandı. Kalibrasyon {remaining} sn içinde başlıyor.", theme.ACCENT
+            text, color = f"Yüzünüz algılandı. {READY_HINT}.", theme.ACCENT
         draw_text_center(surface, text, fonts.body, color, center)
-        hint = "Boşluk: hemen başla    T: fare modu (test)    Q: çıkış"
+        hint = "T: fare modu (test)    Q: çıkış"
         draw_text_center(surface, hint, fonts.small, theme.INK_SOFT, (center[0], center[1] + fonts.px(48)))
